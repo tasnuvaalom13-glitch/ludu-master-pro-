@@ -6,7 +6,7 @@ workflows:
       - name: Build Debug APK
         script: |
           cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          ls -la
+          gradle assembleDebug
     artifacts:
       - "android/**/*.apk"
