@@ -1,0 +1,6 @@
+{
+  "name": "LUDO MASTER PRO",
+  "description": "Offline tabletop Ludo game with Pass & Play, smart computer opponents, and saved match progress.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
