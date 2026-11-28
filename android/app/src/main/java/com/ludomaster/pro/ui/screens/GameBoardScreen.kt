@@ -1,6 +1,5 @@
 package com.ludomaster.pro.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -246,67 +245,12 @@ fun GameBoardScreen(
             )
 
             // Non-blocking Floating Special Token Finish Celebration Banner
-            AnimatedVisibility(
-                visible = finishCelebration != null,
-                enter = fadeIn(tween(180)) + slideInVertically(tween(240)) { -it / 2 } + scaleIn(initialScale = 0.9f),
-                exit = fadeOut(tween(240)),
+            TokenFinishBanner(
+                finishCelebration = finishCelebration,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 8.dp, start = 14.dp, end = 14.dp)
-            ) {
-                finishCelebration?.let { fc ->
-                    val tokenCol = LudoPalette.colorFor(fc.color)
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = LudoPalette.CardElevated.copy(alpha = 0.96f),
-                        border = BorderStroke(1.8.dp, LudoPalette.GoldAccent),
-                        shadowElevation = 10.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(tokenCol),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "TOKEN FINISHED!",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = LudoPalette.GoldAccent
-                                )
-                                val subtitle = if (fc.mode == GameMode.TEAM_2V2) {
-                                    val byTag = if (fc.isPartnerToken) " · by ${fc.moverName}" else ""
-                                    "${fc.ownerName} (${fc.ownerHomeCount}/4) · Team ${fc.teamId}: ${fc.teamHomeCount}/8 Home$byTag"
-                                } else {
-                                    "${fc.ownerName} · ${fc.ownerHomeCount}/4 Tokens Home"
-                                }
-                                Text(
-                                    text = subtitle,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = LudoPalette.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            )
         }
 
         // BOTTOM CORNERS: BOTTOM LEFT (BLUE) & BOTTOM RIGHT (YELLOW)
@@ -481,6 +425,79 @@ fun GameBoardScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun TokenFinishBanner(
+    finishCelebration: TokenFinishCelebration?,
+    modifier: Modifier = Modifier
+) {
+    var lastCelebration by remember { mutableStateOf(finishCelebration) }
+    if (finishCelebration != null) {
+        lastCelebration = finishCelebration
+    }
+    val displayCelebration = finishCelebration ?: lastCelebration
+
+    androidx.compose.animation.AnimatedVisibility(
+        visible = finishCelebration != null,
+        enter = fadeIn(tween(180)) + slideInVertically(tween(240)) { -it / 2 } + scaleIn(initialScale = 0.9f),
+        exit = fadeOut(tween(240)),
+        label = "tokenFinishBanner",
+        modifier = modifier
+    ) {
+        displayCelebration?.let { fc ->
+            val tokenCol = LudoPalette.colorFor(fc.color)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = LudoPalette.CardElevated.copy(alpha = 0.96f),
+                border = BorderStroke(1.8.dp, LudoPalette.GoldAccent),
+                shadowElevation = 10.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(tokenCol),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.EmojiEvents,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "TOKEN FINISHED!",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = LudoPalette.GoldAccent
+                        )
+                        val subtitle = if (fc.mode == GameMode.TEAM_2V2) {
+                            val byTag = if (fc.isPartnerToken) " · by ${fc.moverName}" else ""
+                            "${fc.ownerName} (${fc.ownerHomeCount}/4) · Team ${fc.teamId}: ${fc.teamHomeCount}/8 Home$byTag"
+                        } else {
+                            "${fc.ownerName} · ${fc.ownerHomeCount}/4 Tokens Home"
+                        }
+                        Text(
+                            text = subtitle,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = LudoPalette.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
