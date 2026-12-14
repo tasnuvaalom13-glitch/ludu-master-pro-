@@ -18,6 +18,7 @@ type SfxKey =
   | 'tokenEnter'
   | 'tokenCapture'
   | 'safeZone'
+  | 'stationEntry'
   | 'tokenFinish'
   | 'turnNotify'
   | 'winCelebration'
@@ -33,6 +34,7 @@ const COOLDOWN_MS: Record<SfxKey, number> = {
   tokenEnter: 120,
   tokenCapture: 150,
   safeZone: 150,
+  stationEntry: 150,
   tokenFinish: 220,
   turnNotify: 180,
   winCelebration: 700,
@@ -46,6 +48,7 @@ const SFX_TO_CATEGORY: Partial<Record<SfxKey, SoundCategoryId>> = {
   tokenMove: 'tokenMove',
   tokenCapture: 'tokenCapture',
   safeZone: 'safeZone',
+  stationEntry: 'stationEntry',
   turnNotify: 'turnNotify',
   winCelebration: 'victory',
 };
@@ -507,6 +510,20 @@ class WebSoundManager {
         }
         break;
       }
+      case 'stationEntry': {
+        if (preset === 'modern') {
+          this.scheduleTone(key, 740, 0.11, 'sine', 0.13, 0, undefined, catVol);
+          this.scheduleTone(key, 1108.73, 0.18, 'sine', 0.12, 0.075, undefined, catVol);
+        } else if (preset === 'premium') {
+          this.scheduleTone(key, 587.33, 0.14, 'triangle', 0.13, 0, undefined, catVol);
+          this.scheduleTone(key, 880, 0.18, 'sine', 0.12, 0.07, undefined, catVol);
+          this.scheduleTone(key, 1174.66, 0.22, 'sine', 0.1, 0.14, undefined, catVol);
+        } else {
+          this.scheduleTone(key, 622.25, 0.11, 'triangle', 0.13, 0, undefined, catVol);
+          this.scheduleTone(key, 932.33, 0.19, 'triangle', 0.12, 0.085, undefined, catVol);
+        }
+        break;
+      }
       case 'tokenFinish': {
         this.stopSfxKey('tokenMove');
         const chimeNotes =
@@ -611,6 +628,9 @@ class WebSoundManager {
   }
   safeZone() {
     this.playSfxByCategory('safeZone', true);
+  }
+  stationEntry() {
+    this.playSfxByCategory('stationEntry', true);
   }
   tokenFinish() {
     this.playSfxByCategory('tokenFinish', true);

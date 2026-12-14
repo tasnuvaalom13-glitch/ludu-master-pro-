@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ludomaster.pro.domain.GameMode
@@ -291,12 +292,37 @@ fun WinnerScreen(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            if (isTeamWin && winningTeamPlayers.isNotEmpty()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    winningTeamPlayers.forEach { mate ->
+                                        AvatarBadge(
+                                            avatarId = mate.player.avatarId,
+                                            sizeDp = 44,
+                                            customAvatarPath = mate.player.customAvatarPath,
+                                            borderColor = LudoPalette.colorFor(mate.player.color)
+                                        )
+                                    }
+                                }
+                            } else {
+                                AvatarBadge(
+                                    avatarId = champion.player.avatarId,
+                                    sizeDp = 52,
+                                    customAvatarPath = champion.player.customAvatarPath,
+                                    borderColor = championColor
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = if (isTeamWin) "Team ${finalState.winningTeam} Wins!" else "${champion.player.name} Wins!",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = LudoPalette.TextPrimary,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             val subtitlePrefix = if (isTeamWin) {
@@ -308,7 +334,9 @@ fun WinnerScreen(
                                 text = "$subtitlePrefix · +${rewards.first} Coins · +${rewards.second} XP",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = LudoPalette.GoldAccent,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -316,26 +344,37 @@ fun WinnerScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     rankings.forEach { entry ->
+                        val rowColor = LudoPalette.colorFor(entry.player.color)
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Text("#${entry.rank}", color = LudoPalette.GoldAccent, style = MaterialTheme.typography.titleMedium)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(LudoPalette.colorFor(entry.player.color))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                AvatarBadge(
+                                    avatarId = entry.player.avatarId,
+                                    sizeDp = 28,
+                                    customAvatarPath = entry.player.customAvatarPath,
+                                    borderColor = rowColor
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 val teamTag = if (finalState.mode == GameMode.TEAM_2V2) {
                                     " (T${LudoEngine.getTeamId(entry.player.color)})"
                                 } else ""
-                                Text("${entry.player.name}$teamTag", color = LudoPalette.TextPrimary, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "${entry.player.name}$teamTag",
+                                    color = LudoPalette.TextPrimary,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "${entry.stats.tokensHome}/4 Home · ${entry.stats.captures} Cap",
                                 color = LudoPalette.TextMuted,

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -414,6 +415,13 @@ fun SettingsDialog(
                                         }
                                     }
 
+                                    SettingSwitchRow(
+                                        title = if (category == SoundCategory.STATION_ENTRY) "Enable Station Entry Sound" else "Sound Enabled",
+                                        checked = !cfg.muted,
+                                        textColor = textMain,
+                                        onCheckedChange = { enabled -> onUpdateCategoryAudio(category, null, !enabled) }
+                                    )
+
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -492,6 +500,7 @@ private fun iconForCategory(category: SoundCategory): ImageVector = when (catego
     SoundCategory.BUTTON_CLICK -> Icons.Default.TouchApp
     SoundCategory.TOKEN_MOVE, SoundCategory.TOKEN_CAPTURE -> Icons.Default.AudioFile
     SoundCategory.SAFE_ZONE -> Icons.Default.Shield
+    SoundCategory.STATION_ENTRY -> Icons.Default.Flag
     SoundCategory.TURN_NOTIFY -> Icons.Default.NotificationsActive
     SoundCategory.VICTORY -> Icons.Default.EmojiEvents
     SoundCategory.BACKGROUND_MUSIC -> Icons.Default.MusicNote

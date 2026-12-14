@@ -63,6 +63,26 @@ object LudoBoardGeometry {
         return (color.startOffset + progress) % 52
     }
 
+    /**
+     * Maps a shared outer-track index (0..51) to its Station Zone:
+     * [startOffset_i, startOffset_next) in normal clockwise movement order:
+     * RED: 0..12, GREEN: 13..25, YELLOW: 26..38, BLUE: 39..51.
+     */
+    fun getStationZoneForTrackIndex(trackIndex: Int?): PlayerColor? {
+        if (trackIndex == null || trackIndex !in 0..51) return null
+        return when (trackIndex / 13) {
+            0 -> PlayerColor.RED
+            1 -> PlayerColor.GREEN
+            2 -> PlayerColor.YELLOW
+            else -> PlayerColor.BLUE
+        }
+    }
+
+    fun getTokenStationZone(color: PlayerColor, progress: Int): PlayerColor? {
+        val trackIdx = getGlobalTrackIndex(color, progress) ?: return null
+        return getStationZoneForTrackIndex(trackIdx)
+    }
+
     fun getTokenCoord(color: PlayerColor, slotIndex: Int, progress: Int): GridCoord {
         return when {
             progress < 0 -> YARD_SLOTS.getValue(color)[slotIndex]

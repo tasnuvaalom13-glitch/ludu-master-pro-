@@ -13,11 +13,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,8 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,14 +32,11 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,12 +51,18 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ludomaster.pro.domain.GameMode
@@ -74,7 +73,6 @@ import com.ludomaster.pro.domain.PlayerColor
 import com.ludomaster.pro.domain.PlayerConfig
 import com.ludomaster.pro.domain.PlayerStats
 import com.ludomaster.pro.domain.TeamControlMode
-import com.ludomaster.pro.domain.TokenState
 import com.ludomaster.pro.domain.TurnPhase
 import com.ludomaster.pro.ui.board.Ludo2DBoard
 import com.ludomaster.pro.ui.theme.LudoPalette
@@ -110,44 +108,77 @@ fun GameBoardScreen(
     }
 
     val bgBrush = Brush.verticalGradient(
-        listOf(LudoPalette.RoyalBlueTop.copy(alpha = 0.45f), LudoPalette.TabletopDark, LudoPalette.TabletopDark)
+        listOf(Color(0xFF173163), Color(0xFF0D1D3E), LudoPalette.TabletopDark)
     )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(bgBrush)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Slim Top Bar
+        // Premium Compact Logo & Utility Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { showExitConfirm = true }) {
-                Icon(Icons.Default.Home, contentDescription = "Home", tint = LudoPalette.TextPrimary)
+                Icon(Icons.Default.Home, contentDescription = "Home", tint = LudoPalette.GoldAccent)
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "LUDO MASTER PRO",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = LudoPalette.GoldAccent
-                )
-                val diceLabel = if (luckyDiceActive) "Lucky Dice" else "Standard Random"
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Canvas(modifier = Modifier.size(16.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val crown = Path().apply {
+                            moveTo(w * 0.14f, h * 0.72f)
+                            lineTo(w * 0.08f, h * 0.30f)
+                            lineTo(w * 0.33f, h * 0.48f)
+                            lineTo(w * 0.50f, h * 0.16f)
+                            lineTo(w * 0.67f, h * 0.48f)
+                            lineTo(w * 0.92f, h * 0.30f)
+                            lineTo(w * 0.86f, h * 0.72f)
+                            close()
+                        }
+                        drawPath(path = crown, color = LudoPalette.GoldAccent)
+                        drawRoundRect(
+                            color = LudoPalette.GoldAccent,
+                            topLeft = Offset(w * 0.14f, h * 0.76f),
+                            size = Size(w * 0.72f, h * 0.12f),
+                            cornerRadius = CornerRadius(w * 0.05f, w * 0.05f)
+                        )
+                    }
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.ExtraBold)) {
+                                append("LUDO MASTER ")
+                            }
+                            withStyle(SpanStyle(color = LudoPalette.GoldAccent, fontWeight = FontWeight.ExtraBold)) {
+                                append("PRO")
+                            }
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 15.sp,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val diceLabel = if (luckyDiceActive) "Lucky Dice" else "Standard"
                 val modeLabel = when {
-                    gameState.mode == GameMode.TEAM_2V2 && gameState.teamControlMode == TeamControlMode.FULL_CONTROL -> "2v2 Full Control · $diceLabel"
-                    gameState.mode == GameMode.TEAM_2V2 -> "2v2 Unlock Partner · $diceLabel"
+                    gameState.mode == GameMode.TEAM_2V2 && gameState.teamControlMode == TeamControlMode.FULL_CONTROL -> "2v2 Full · $diceLabel"
+                    gameState.mode == GameMode.TEAM_2V2 -> "2v2 Partner · $diceLabel"
                     else -> diceLabel
                 }
                 val probPart = if (settings.showDiceProbability) " · 6: $sixPctText" else ""
                 val missPart = if (luckyDiceActive && settings.showDiceProbability && misses > 0) " ($misses miss)" else ""
-                val lucky7Part = if (gameState.mode == GameMode.LUCKY_7) {
-                    " · Lucky 7: ${gameState.lucky7Meter[activePlayer.color] ?: 0}/7"
-                } else ""
                 Text(
-                    text = "Turn ${gameState.turnCount} · $modeLabel$probPart$missPart$lucky7Part",
+                    text = "Turn ${gameState.turnCount} · $modeLabel$probPart$missPart",
                     style = MaterialTheme.typography.bodyMedium,
                     fontSize = 11.sp,
                     color = LudoPalette.TextMuted,
@@ -178,6 +209,7 @@ fun GameBoardScreen(
                     teamSummary = if (gameState.mode == GameMode.TEAM_2V2) {
                         "T1 (${LudoEngine.getTeamTokensHomeCount(gameState, 1)}/8)"
                     } else null,
+                    lucky7MeterValue = if (gameState.mode == GameMode.LUCKY_7) (gameState.lucky7Meter[PlayerColor.RED] ?: 0) else null,
                     partnerUnlocked = gameState.mode == GameMode.TEAM_2V2 &&
                         (gameState.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER &&
                         LudoEngine.hasFinishedAllOwnTokens(gameState, PlayerColor.RED),
@@ -203,6 +235,7 @@ fun GameBoardScreen(
                     teamSummary = if (gameState.mode == GameMode.TEAM_2V2) {
                         "T2 (${LudoEngine.getTeamTokensHomeCount(gameState, 2)}/8)"
                     } else null,
+                    lucky7MeterValue = if (gameState.mode == GameMode.LUCKY_7) (gameState.lucky7Meter[PlayerColor.GREEN] ?: 0) else null,
                     partnerUnlocked = gameState.mode == GameMode.TEAM_2V2 &&
                         (gameState.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER &&
                         LudoEngine.hasFinishedAllOwnTokens(gameState, PlayerColor.GREEN),
@@ -266,6 +299,7 @@ fun GameBoardScreen(
                     teamSummary = if (gameState.mode == GameMode.TEAM_2V2) {
                         "T2 (${LudoEngine.getTeamTokensHomeCount(gameState, 2)}/8)"
                     } else null,
+                    lucky7MeterValue = if (gameState.mode == GameMode.LUCKY_7) (gameState.lucky7Meter[PlayerColor.BLUE] ?: 0) else null,
                     partnerUnlocked = gameState.mode == GameMode.TEAM_2V2 &&
                         (gameState.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER &&
                         LudoEngine.hasFinishedAllOwnTokens(gameState, PlayerColor.BLUE),
@@ -291,6 +325,7 @@ fun GameBoardScreen(
                     teamSummary = if (gameState.mode == GameMode.TEAM_2V2) {
                         "T1 (${LudoEngine.getTeamTokensHomeCount(gameState, 1)}/8)"
                     } else null,
+                    lucky7MeterValue = if (gameState.mode == GameMode.LUCKY_7) (gameState.lucky7Meter[PlayerColor.YELLOW] ?: 0) else null,
                     partnerUnlocked = gameState.mode == GameMode.TEAM_2V2 &&
                         (gameState.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER &&
                         LudoEngine.hasFinishedAllOwnTokens(gameState, PlayerColor.YELLOW),
@@ -306,101 +341,6 @@ fun GameBoardScreen(
                 )
             } else {
                 Spacer(modifier = Modifier.weight(1f))
-            }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // Slim Event / Quick-Tap Token Bar
-        if (
-            !activePlayer.isComputer &&
-            gameState.turnPhase == TurnPhase.WAITING_MOVE &&
-            gameState.validTokenIds.isNotEmpty() &&
-            !isRolling &&
-            animatingTokenId == null
-        ) {
-            val manyChoices = gameState.validTokenIds.size > 4
-            Row(
-                modifier = if (manyChoices) {
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                } else {
-                    Modifier.fillMaxWidth()
-                },
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                gameState.validTokenIds.forEach { tid ->
-                    var tok: TokenState? = null
-                    for (c in PlayerColor.entries) {
-                        val found = gameState.tokens[c]?.firstOrNull { it.id == tid }
-                        if (found != null) {
-                            tok = found
-                            break
-                        }
-                    }
-                    val tokColor = tok?.color ?: activePlayer.color
-                    val dotColor = LudoPalette.colorFor(tokColor)
-                    val isRec = settings.smartMoveAssistant && gameState.recommendedTokenId == tid
-                    val btnModifier = if (manyChoices) {
-                        Modifier.widthIn(min = 66.dp).height(40.dp)
-                    } else {
-                        Modifier.weight(1f).height(40.dp)
-                    }
-                    if (isRec) {
-                        Button(
-                            onClick = { onMoveToken(tid) },
-                            modifier = btnModifier,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = LudoPalette.GoldAccent, contentColor = LudoPalette.TabletopDark)
-                        ) {
-                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("★ #${(tok?.slotIndex ?: 0) + 1}", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = { onMoveToken(tid) },
-                            modifier = btnModifier,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, LudoPalette.SoftGold.copy(alpha = 0.5f))
-                        ) {
-                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("#${(tok?.slotIndex ?: 0) + 1}", color = LudoPalette.TextPrimary, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        } else {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = LudoPalette.CardSurface,
-                border = BorderStroke(1.dp, LudoPalette.SoftGold.copy(alpha = 0.25f))
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = gameState.lastEventMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 12.sp,
-                        color = LudoPalette.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (activePlayer.isComputer) "CPU" else if (gameState.turnPhase == TurnPhase.WAITING_ROLL) "ROLL" else "MOVE",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontSize = 11.sp,
-                        color = LudoPalette.GoldAccent
-                    )
-                }
             }
         }
     }
@@ -459,19 +399,27 @@ private fun TokenFinishBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(tokenCol),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.EmojiEvents,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        AvatarBadge(
+                            avatarId = fc.ownerAvatarId,
+                            sizeDp = 36,
+                            customAvatarPath = fc.ownerCustomAvatarPath,
+                            borderColor = tokenCol
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(LudoPalette.GoldAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.EmojiEvents,
+                                contentDescription = null,
+                                tint = LudoPalette.TabletopDark,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
                     }
                     Column {
                         Text(
@@ -506,6 +454,7 @@ private fun CornerPlayerPanel(
     player: PlayerConfig,
     stats: PlayerStats,
     teamSummary: String? = null,
+    lucky7MeterValue: Int? = null,
     partnerUnlocked: Boolean = false,
     isActiveTurn: Boolean,
     turnPhase: TurnPhase,
@@ -525,21 +474,35 @@ private fun CornerPlayerPanel(
         !isRolling &&
         !isAnimatingToken
     val showDieValue = if (isActiveTurn && diceValue != null) diceValue else 6
+    val tintSurface = Brush.linearGradient(
+        colors = if (isActiveTurn) {
+            listOf(
+                playerColor.copy(alpha = 0.26f),
+                LudoPalette.CardElevated,
+                Color(0xFF0E1C3A)
+            )
+        } else {
+            listOf(
+                playerColor.copy(alpha = 0.11f),
+                LudoPalette.CardSurface,
+                Color(0xFF0B152D)
+            )
+        }
+    )
 
     Card(
-        modifier = modifier.alpha(if (isActiveTurn) 1f else 0.74f),
+        modifier = modifier.alpha(if (isActiveTurn) 1f else 0.85f),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isActiveTurn) LudoPalette.CardElevated else LudoPalette.CardSurface
-        ),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         border = BorderStroke(
             width = if (isActiveTurn) 1.75.dp else 1.dp,
-            color = if (isActiveTurn) LudoPalette.GoldAccent else playerColor.copy(alpha = 0.4f)
+            color = if (isActiveTurn) LudoPalette.GoldAccent else playerColor.copy(alpha = 0.45f)
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(tintSurface)
                 .padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -558,8 +521,13 @@ private fun CornerPlayerPanel(
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AvatarBadge(avatarId = player.avatarId, sizeDp = 24)
-                    Spacer(modifier = Modifier.width(5.dp))
+                    AvatarBadge(
+                        avatarId = player.avatarId,
+                        sizeDp = 28,
+                        customAvatarPath = player.customAvatarPath,
+                        borderColor = playerColor
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = player.name,
                         style = MaterialTheme.typography.titleMedium,
@@ -582,14 +550,15 @@ private fun CornerPlayerPanel(
                             .background(playerColor)
                     )
                     Text(
-                        text = if (teamSummary != null) {
-                            "$teamSummary · ${stats.tokensHome}/4"
-                        } else {
-                            "${stats.tokensHome}/4 · ${if (player.isComputer) "CPU" else "P"}"
+                        text = when {
+                            teamSummary != null -> "$teamSummary · ${stats.tokensHome}/4"
+                            lucky7MeterValue != null -> "Home ${stats.tokensHome}/4 · 7/7: $lucky7MeterValue/7"
+                            else -> "Home ${stats.tokensHome}/4 · Cap ${stats.captures}"
                         },
                         fontSize = 11.sp,
                         color = LudoPalette.TextMuted,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.height(3.dp))
@@ -610,11 +579,17 @@ private fun CornerPlayerPanel(
                     }
                     Spacer(modifier = Modifier.width(3.dp))
                     if (isActiveTurn) {
+                        val turnLabel = when {
+                            isRolling -> "ROLLING"
+                            player.isComputer -> "THINKING"
+                            turnPhase == TurnPhase.WAITING_MOVE -> "PICK PAWN"
+                            else -> "YOUR ROLL"
+                        }
                         Text(
-                            text = if (turnPhase == TurnPhase.WAITING_ROLL && !player.isComputer) "TURN·ROLL" else "TURN",
+                            text = turnLabel,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = LudoPalette.GoldAccent,
+                            color = Color(0xFFFEF08A),
                             maxLines = 1
                         )
                     } else if (partnerUnlocked) {
@@ -681,51 +656,79 @@ private fun Ludo2DDice(
 
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(46.dp)
             .graphicsLayer { rotationZ = rotDeg }
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = canRoll, onClick = onClick)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val s = size.minDimension
             val cr = CornerRadius(s * 0.24f, s * 0.24f)
 
+            // 2.5D Bottom Chassis Depth Lip
+            drawRoundRect(
+                color = Color(0xFF7B8FA8),
+                topLeft = Offset(0f, s * 0.06f),
+                size = Size(s, s * 0.94f),
+                cornerRadius = cr
+            )
+            // Main Pearl Die Body
             drawRoundRect(
                 brush = Brush.verticalGradient(
                     colors = if (isActiveTurn) {
-                        listOf(Color.White, Color(0xFFF4F7FB), Color(0xFFDDE5F0))
+                        listOf(Color.White, Color(0xFFF3F7FC), Color(0xFFD5DFED))
                     } else {
-                        listOf(Color(0xFFE8EEF5), Color(0xFFCBD5E1))
+                        listOf(Color(0xFFEBF0F7), Color(0xFFD4DEEC), Color(0xFFBCC9DC))
                     }
                 ),
+                topLeft = Offset.Zero,
+                size = Size(s, s * 0.94f),
                 cornerRadius = cr
             )
-            // 2.5D inner bevel rim
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.72f),
-                topLeft = Offset(s * 0.08f, s * 0.08f),
-                size = androidx.compose.ui.geometry.Size(s * 0.84f, s * 0.84f),
-                cornerRadius = CornerRadius(s * 0.18f, s * 0.18f),
-                style = Stroke(width = s * 0.03f)
+            // Concave Circular Dish Highlight
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFE6EEF8)),
+                    center = Offset(s * 0.42f, s * 0.36f),
+                    radius = s * 0.44f
+                ),
+                radius = s * 0.38f,
+                center = Offset(s * 0.5f, s * 0.47f)
             )
+            // Top Specular Gloss Sheen Bar
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.85f),
+                topLeft = Offset(s * 0.16f, s * 0.075f),
+                size = Size(s * 0.68f, s * 0.09f),
+                cornerRadius = CornerRadius(s * 0.05f, s * 0.05f)
+            )
+            // Outer Bevel Border
             drawRoundRect(
                 color = if (canRoll) LudoPalette.GoldAccent else if (isActiveTurn) playerColor else Color(0xFF94A3B8),
+                topLeft = Offset.Zero,
+                size = Size(s, s * 0.94f),
                 cornerRadius = cr,
-                style = Stroke(width = if (canRoll) s * 0.08f else s * 0.05f)
+                style = Stroke(width = if (canRoll) s * 0.075f else s * 0.045f)
             )
 
-            val pipColor = if (value == 1) playerColor else LudoPalette.TabletopDark
+            val pipColor = if (value == 1) playerColor else Color(0xFF0F1B33)
             val pipR = if (value == 1) s * 0.125f else s * 0.088f
             pips.forEach { (nx, ny) ->
+                val py = s * (ny * 0.92f + 0.02f)
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = Color.White.copy(alpha = 0.78f),
                     radius = pipR * 1.04f,
-                    center = Offset(s * nx, s * ny + s * 0.018f)
+                    center = Offset(s * nx, py + s * 0.018f)
                 )
                 drawCircle(
                     color = pipColor,
                     radius = pipR,
-                    center = Offset(s * nx, s * ny)
+                    center = Offset(s * nx, py)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.42f),
+                    radius = pipR * 0.30f,
+                    center = Offset(s * nx - pipR * 0.28f, py - pipR * 0.28f)
                 )
             }
         }

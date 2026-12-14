@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ludomaster.pro.audio.GameSfx
 import com.ludomaster.pro.audio.SoundManager
+import com.ludomaster.pro.data.AvatarImageStorage
 import com.ludomaster.pro.data.LudoPreferences
 import com.ludomaster.pro.domain.AiDifficulty
 import com.ludomaster.pro.domain.BuiltInSoundPreset
@@ -19,9 +20,11 @@ import com.ludomaster.pro.domain.DiceMode
 import com.ludomaster.pro.domain.GameMode
 import com.ludomaster.pro.domain.GameSettings
 import com.ludomaster.pro.domain.GameState
+import com.ludomaster.pro.domain.LudoBoardGeometry
 import com.ludomaster.pro.domain.LudoEngine
 import com.ludomaster.pro.domain.PlayerColor
 import com.ludomaster.pro.domain.PlayerConfig
+import com.ludomaster.pro.domain.SeatProfile
 import com.ludomaster.pro.domain.SoundCategory
 import com.ludomaster.pro.domain.TeamControlMode
 import com.ludomaster.pro.domain.TokenState
@@ -29,6 +32,10 @@ import com.ludomaster.pro.domain.TournamentBracket
 import com.ludomaster.pro.domain.TournamentMatchInfo
 import com.ludomaster.pro.domain.TurnPhase
 import com.ludomaster.pro.domain.UserProfile
+import com.ludomaster.pro.domain.defaultSeatAvatarId
+import com.ludomaster.pro.domain.defaultSeatName
+import com.ludomaster.pro.domain.limitDraftPlayerName
+import com.ludomaster.pro.domain.sanitizePlayerName
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +50,8 @@ data class TokenFinishCelebration(
     val slotIndex: Int,
     val ownerName: String,
     val moverName: String,
+    val ownerAvatarId: Int = 0,
+    val ownerCustomAvatarPath: String? = null,
     val isPartnerToken: Boolean,
     val ownerHomeCount: Int,
     val teamHomeCount: Int,
@@ -60,6 +69,9 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _profile = MutableStateFlow(prefs.loadProfile())
     val profile: StateFlow<UserProfile> = _profile.asStateFlow()
+
+    private val _seatProfiles = MutableStateFlow(prefs.loadSeatProfiles(_profile.value))
+    val seatProfiles: StateFlow<Map<PlayerColor, SeatProfile>> = _seatProfiles.asStateFlow()
 
     private val _savedMatch = MutableStateFlow(prefs.loadSavedMatch())
     val savedMatch: StateFlow<GameState?> = _savedMatch.asStateFlow()
@@ -84,7 +96,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
     val playerCount: StateFlow<Int> = _playerCount.asStateFlow()
 
     private val _setupPlayers = MutableStateFlow(
-        LudoEngine.buildDefaultPlayers(4, GameMode.VS_COMPUTER, _profile.value)
+        LudoEngine.buildDefaultPlayers(4, GameMode.VS_COMPUTER, _profile.value, _seatProfiles.value)
     )
     val setupPlayers: StateFlow<List<PlayerConfig>> = _setupPlayers.asStateFlow()
 
@@ -169,13 +181,139 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
         updateSettings(fresh)
     }
 
-    fun updateProfile(name: String, avatarId: Int) {
-        val updated = _profile.value.copy(
-            name = name.trim().take(18).ifEmpty { "Player 1" },
-            avatarId = avatarId
+    fun updateProfile(
+        name: String,
+        avatarId: Int,
+        customAvatarPath: String? = _profile.value.customAvatarPath
+    ) {
+        updateSeatProfile(
+            color = PlayerColor.RED,
+            name = name,
+            avatarId = avatarId,
+            customAvatarPath = customAvatarPath,
+            isCustom = true
         )
-        _profile.value = updated
-        prefs.saveProfile(updated)
+    }
+
+    fun updateSeatProfile(
+        color: PlayerColor,
+        name: String,
+        avatarId: Int,
+        customAvatarPath: String?,
+        isCustom: Boolean = true
+    ) {
+        val prevSeat = _seatProfiles.value[color]
+        val sanitized = sanitizePlayerName(name, defaultSeatName(color))
+        val validCustomPath = if (AvatarImageStorage.isValidAvatarFile(customAvatarPath)) customAvatarPath else null
+        val updatedSeat = SeatProfile(
+            color = color,
+            playerId = prevSeat?.playerId ?: "player_${color.name.lowercase()}",
+            name = sanitized,
+            avatarId = avatarId,
+            customAvatarPath = validCustomPath,
+            isCustom = isCustom
+        )
+        val nextMap = _seatProfiles.value.toMutableMap().apply {
+            put(color, updatedSeat)
+        }
+        _seatProfiles.value = nextMap
+        prefs.saveSeatProfiles(nextMap)
+
+        if (prevSeat?.customAvatarPath != null && prevSeat.customAvatarPath != validCustomPath) {
+            deleteCustomAvatarIfUnreferenced(prevSeat.customAvatarPath)
+        }
+
+        if (color == PlayerColor.RED) {
+            val updatedPrimary = _profile.value.copy(
+                name = sanitized,
+                avatarId = avatarId,
+                customAvatarPath = validCustomPath
+            )
+            _profile.value = updatedPrimary
+            prefs.saveProfile(updatedPrimary)
+
+            // Sync Player A info on unstarted Semifinal 1 bracket so cup shows latest Player 1 name/avatar
+            val b = _tournamentBracket.value
+            if (b.semi1.winnerName == null && b.semi1.winnerSide == null) {
+                val syncedB = b.copy(
+                    semi1 = b.semi1.copy(
+                        playerA = b.semi1.playerA.copy(
+                            name = sanitized,
+                            avatarId = avatarId,
+                            customAvatarPath = validCustomPath
+                        )
+                    )
+                )
+                _tournamentBracket.value = syncedB
+                prefs.saveTournamentBracket(syncedB)
+            }
+        }
+
+        _setupPlayers.value = _setupPlayers.value.map { p ->
+            if (p.color == color) {
+                p.copy(
+                    name = sanitized,
+                    avatarId = avatarId,
+                    customAvatarPath = validCustomPath
+                )
+            } else {
+                p
+            }
+        }
+    }
+
+    fun restoreDefaultSeatProfile(color: PlayerColor) {
+        val prevSeat = _seatProfiles.value[color]
+        val defSeat = SeatProfile(
+            color = color,
+            playerId = prevSeat?.playerId ?: "player_${color.name.lowercase()}",
+            name = defaultSeatName(color),
+            avatarId = defaultSeatAvatarId(color),
+            customAvatarPath = null,
+            isCustom = false
+        )
+        val nextMap = _seatProfiles.value.toMutableMap().apply {
+            put(color, defSeat)
+        }
+        _seatProfiles.value = nextMap
+        prefs.saveSeatProfiles(nextMap)
+        if (prevSeat?.customAvatarPath != null) {
+            deleteCustomAvatarIfUnreferenced(prevSeat.customAvatarPath)
+        }
+        if (color == PlayerColor.RED) {
+            val updatedPrimary = _profile.value.copy(
+                name = defSeat.name,
+                avatarId = defSeat.avatarId,
+                customAvatarPath = null
+            )
+            _profile.value = updatedPrimary
+            prefs.saveProfile(updatedPrimary)
+        }
+        _setupPlayers.value = LudoEngine.buildDefaultPlayers(
+            _playerCount.value,
+            _selectedMode.value,
+            _profile.value,
+            nextMap
+        )
+    }
+
+    suspend fun importGalleryAvatar(slotKey: String, uri: Uri): Result<String> {
+        return AvatarImageStorage.importGalleryAvatar(getApplication(), slotKey, uri)
+    }
+
+    fun deleteTempAvatarFile(path: String?) {
+        if (path == null) return
+        deleteCustomAvatarIfUnreferenced(path)
+    }
+
+    private fun deleteCustomAvatarIfUnreferenced(path: String) {
+        val usedBySeats = _seatProfiles.value.values.any { it.customAvatarPath == path }
+        val usedByPrimary = _profile.value.customAvatarPath == path
+        val usedBySavedMatch = _savedMatch.value?.players?.any { it.customAvatarPath == path } == true
+        val usedByActiveMatch = _gameState.value?.players?.any { it.customAvatarPath == path } == true
+        if (!usedBySeats && !usedByPrimary && !usedBySavedMatch && !usedByActiveMatch) {
+            AvatarImageStorage.deleteAvatarFile(path)
+        }
     }
 
     fun selectBuiltInSoundPreset(category: SoundCategory, preset: BuiltInSoundPreset) {
@@ -263,7 +401,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
         _selectedMode.value = mode
         val count = if (mode == GameMode.LOCAL_MULTIPLAYER && _playerCount.value < 3) 3 else _playerCount.value
         _playerCount.value = count
-        _setupPlayers.value = LudoEngine.buildDefaultPlayers(count, mode, _profile.value)
+        _setupPlayers.value = LudoEngine.buildDefaultPlayers(count, mode, _profile.value, _seatProfiles.value)
     }
 
     fun selectDifficulty(difficulty: AiDifficulty) {
@@ -274,14 +412,14 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
     fun selectPlayerCount(count: Int) {
         playButtonClick()
         _playerCount.value = count
-        _setupPlayers.value = LudoEngine.buildDefaultPlayers(count, _selectedMode.value, _profile.value)
+        _setupPlayers.value = LudoEngine.buildDefaultPlayers(count, _selectedMode.value, _profile.value, _seatProfiles.value)
     }
 
     fun updatePlayer(index: Int, name: String? = null, isComputer: Boolean? = null) {
         _setupPlayers.value = _setupPlayers.value.mapIndexed { idx, player ->
             if (idx != index) player
             else player.copy(
-                name = name ?: player.name,
+                name = name?.let { limitDraftPlayerName(it) } ?: player.name,
                 isComputer = isComputer ?: player.isComputer
             )
         }
@@ -318,7 +456,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
     fun startNewMatch() {
         playButtonClick()
         val cleaned = _setupPlayers.value.mapIndexed { idx, p ->
-            p.copy(name = p.name.trim().ifEmpty { "Player ${idx + 1}" })
+            p.copy(name = sanitizePlayerName(p.name, "Player ${idx + 1}"))
         }
         launchMatch(
             LudoEngine.createInitialState(
@@ -330,16 +468,24 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun startDuoMatch(subMode: GameMode, p1Name: String, p2Name: String, difficulty: AiDifficulty) {
+    fun startDuoMatch(
+        subMode: GameMode,
+        p1: PlayerConfig,
+        p2: PlayerConfig,
+        difficulty: AiDifficulty
+    ) {
         playButtonClick()
         val isAi = subMode == GameMode.DUO_AI
         val duoPlayers = listOf(
-            PlayerConfig(PlayerColor.RED, p1Name.trim().ifEmpty { "Player 1" }, false, _profile.value.avatarId),
-            PlayerConfig(
-                PlayerColor.YELLOW,
-                p2Name.trim().ifEmpty { "Player 2" },
-                isAi,
-                if (isAi) 3 else (_profile.value.avatarId + 1) % 8
+            p1.copy(
+                color = PlayerColor.RED,
+                name = sanitizePlayerName(p1.name, "Player 1"),
+                isComputer = false
+            ),
+            p2.copy(
+                color = PlayerColor.YELLOW,
+                name = sanitizePlayerName(p2.name, "Player 2"),
+                isComputer = isAi
             )
         )
         launchMatch(
@@ -354,7 +500,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startLucky7Match(count: Int, difficulty: AiDifficulty) {
         playButtonClick()
-        val players = LudoEngine.buildDefaultPlayers(count, GameMode.LUCKY_7, _profile.value)
+        val players = LudoEngine.buildDefaultPlayers(count, GameMode.LUCKY_7, _profile.value, _seatProfiles.value)
         launchMatch(
             LudoEngine.createInitialState(
                 players = players,
@@ -372,7 +518,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         playButtonClick()
         val cleaned = players.mapIndexed { idx, p ->
-            p.copy(name = p.name.trim().ifEmpty { "Player ${idx + 1}" })
+            p.copy(name = sanitizePlayerName(p.name, "Player ${idx + 1}"))
         }
         launchMatch(
             LudoEngine.createInitialState(
@@ -395,11 +541,13 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
     fun simulateTournamentSemi2() {
         playButtonClick()
         val b = _tournamentBracket.value
-        val winner = if (Random.nextBoolean()) b.semi2.playerA else b.semi2.playerB
-        val semi2 = b.semi2.copy(winnerName = winner.name)
-        val finalMatch = if (b.semi1.winnerName != null) {
-            val semi1Winner = if (b.semi1.winnerName == b.semi1.playerA.name) b.semi1.playerA else b.semi1.playerB
-            TournamentMatchInfo("final_${System.currentTimeMillis()}", "FINAL", semi1Winner, winner)
+        val pickA = Random.nextBoolean()
+        val winner = if (pickA) b.semi2.playerA else b.semi2.playerB
+        val semi2 = b.semi2.copy(winnerName = winner.name, winnerSide = if (pickA) "A" else "B")
+        val semi1WonByA = b.semi1.winnerSide == "A" ||
+            (b.semi1.winnerSide == null && b.semi1.winnerName == b.semi1.playerA.name)
+        val finalMatch = if (b.semi1.winnerName != null && semi1WonByA) {
+            TournamentMatchInfo("final_${System.currentTimeMillis()}", "FINAL", b.semi1.playerA, winner)
         } else null
         val next = b.copy(semi2 = semi2, finalMatch = finalMatch)
         _tournamentBracket.value = next
@@ -411,8 +559,22 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
         val b = _tournamentBracket.value
         val matchup = if (stage == "SEMI_1") b.semi1 else b.finalMatch ?: return
         val players = listOf(
-            PlayerConfig(PlayerColor.RED, matchup.playerA.name, matchup.playerA.isComputer, matchup.playerA.avatarId),
-            PlayerConfig(PlayerColor.YELLOW, matchup.playerB.name, matchup.playerB.isComputer, matchup.playerB.avatarId)
+            PlayerConfig(
+                color = PlayerColor.RED,
+                name = sanitizePlayerName(matchup.playerA.name, "Player 1"),
+                isComputer = matchup.playerA.isComputer,
+                avatarId = matchup.playerA.avatarId,
+                customAvatarPath = matchup.playerA.customAvatarPath,
+                playerId = matchup.playerA.playerId
+            ),
+            PlayerConfig(
+                color = PlayerColor.YELLOW,
+                name = sanitizePlayerName(matchup.playerB.name, "Player 2"),
+                isComputer = matchup.playerB.isComputer,
+                avatarId = matchup.playerB.avatarId,
+                customAvatarPath = matchup.playerB.customAvatarPath,
+                playerId = matchup.playerB.playerId
+            )
         )
         launchMatch(
             LudoEngine.createInitialState(
@@ -518,6 +680,15 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
         val startProgress = token.progress
         val targetProgress = if (startProgress == -1) 0 else startProgress + diceVal
         val enteredHomePath = startProgress <= 50 && targetProgress >= 51
+        val prevStationZone = current.tokenStationZones[tokenId]
+            ?: LudoBoardGeometry.getTokenStationZone(token.color, startProgress)
+        val (stationEntryStep, _) = LudoEngine.detectStationZoneStep(
+            tokenColor = token.color,
+            oldProgress = startProgress,
+            newProgress = targetProgress,
+            previousZone = prevStationZone
+        )
+        var stationSoundPlayedForMove = false
         val animOn = _settings.value.animationsEnabled
         val stepDelay = when {
             !animOn -> 0L
@@ -540,6 +711,10 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
                     for (step in (startProgress + 1)..targetProgress) {
                         _hopProgressOverride.value = mapOf(tokenId to step)
                         soundManager.playSfx(GameSfx.TOKEN_MOVE)
+                        if (step == stationEntryStep && !stationSoundPlayedForMove) {
+                            stationSoundPlayedForMove = true
+                            soundManager.playSfx(GameSfx.STATION_ENTRY)
+                        }
                         delay(stepDelay)
                     }
                 }
@@ -549,6 +724,11 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val outcome = LudoEngine.executeMove(current, tokenId)
+
+            if (!stationSoundPlayedForMove && outcome.enteredOpponentStationZone != null) {
+                stationSoundPlayedForMove = true
+                soundManager.playSfx(GameSfx.STATION_ENTRY)
+            }
 
             if (animOn && outcome.capturedTokenId != null) {
                 vibrateMs(55L)
@@ -583,6 +763,8 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
                     slotIndex = token.slotIndex,
                     ownerName = ownerCfg?.name ?: token.color.name,
                     moverName = activePlayer.name,
+                    ownerAvatarId = ownerCfg?.avatarId ?: 0,
+                    ownerCustomAvatarPath = ownerCfg?.customAvatarPath,
                     isPartnerToken = token.color != activePlayer.color,
                     ownerHomeCount = ownerHomeCount,
                     teamHomeCount = teamHomeCount,
@@ -630,7 +812,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
                         ) -> true
                         else -> winnerConfig != null && !winnerConfig.isComputer
                     }
-                    handleMatchCompletedRewards(outcome.nextState, humanWon, winnerConfig?.name)
+                    handleMatchCompletedRewards(outcome.nextState, humanWon, winnerConfig)
                     viewModelScope.launch {
                         if (isFreshFinish && animOn) delay(460L)
                         soundManager.playSfx(if (humanWon) GameSfx.WIN_CELEBRATION else GameSfx.LOSE_GAME)
@@ -651,30 +833,45 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun handleMatchCompletedRewards(finalState: GameState, humanWon: Boolean, winnerName: String?) {
+    private fun handleMatchCompletedRewards(
+        finalState: GameState,
+        humanWon: Boolean,
+        winnerConfig: PlayerConfig?
+    ) {
         val (baseCoins, xpEarned) = LudoEngine.calculateMatchRewards(finalState, humanWon)
         var wonCup = false
+        val winnerName = winnerConfig?.name
+        val winnerIsHumanSeat = winnerConfig != null && !winnerConfig.isComputer &&
+            winnerConfig.color == PlayerColor.RED
 
         if (finalState.mode == GameMode.TOURNAMENT && finalState.tournamentStage != null) {
             val b = _tournamentBracket.value
             if (finalState.tournamentStage == "SEMI_1") {
-                val semi1Win = winnerName ?: b.semi1.playerB.name
-                val semi2Win = b.semi2.winnerName ?: if (Random.nextBoolean()) b.semi2.playerA.name else b.semi2.playerB.name
-                val semi2Participant = if (semi2Win == b.semi2.playerA.name) b.semi2.playerA else b.semi2.playerB
-                val finalMatch = if (semi1Win == b.semi1.playerA.name) {
+                val semi1Side = if (winnerIsHumanSeat) "A" else "B"
+                val semi1Win = winnerName ?: if (semi1Side == "A") b.semi1.playerA.name else b.semi1.playerB.name
+                val semi2PickA = b.semi2.winnerSide == "A" || (b.semi2.winnerSide == null && (b.semi2.winnerName?.let { it == b.semi2.playerA.name } ?: Random.nextBoolean()))
+                val semi2Win = b.semi2.winnerName ?: if (semi2PickA) b.semi2.playerA.name else b.semi2.playerB.name
+                val semi2Side = b.semi2.winnerSide ?: if (semi2PickA) "A" else "B"
+                val semi2Participant = if (semi2Side == "A") b.semi2.playerA else b.semi2.playerB
+                val finalMatch = if (semi1Side == "A") {
                     TournamentMatchInfo("final_${System.currentTimeMillis()}", "FINAL", b.semi1.playerA, semi2Participant)
                 } else null
                 val nextB = b.copy(
-                    semi1 = b.semi1.copy(winnerName = semi1Win),
-                    semi2 = b.semi2.copy(winnerName = semi2Win),
+                    semi1 = b.semi1.copy(winnerName = semi1Win, winnerSide = semi1Side),
+                    semi2 = b.semi2.copy(winnerName = semi2Win, winnerSide = semi2Side),
                     finalMatch = finalMatch
                 )
                 _tournamentBracket.value = nextB
                 prefs.saveTournamentBracket(nextB)
             } else if (finalState.tournamentStage == "FINAL") {
-                val champ = winnerName ?: b.finalMatch?.playerB?.name
-                wonCup = champ == _profile.value.name
-                val nextB = b.copy(championName = champ, rewardClaimed = true)
+                val champSide = if (winnerIsHumanSeat) "A" else "B"
+                val champ = winnerName ?: if (champSide == "A") b.finalMatch?.playerA?.name else b.finalMatch?.playerB?.name
+                wonCup = champSide == "A"
+                val nextB = b.copy(
+                    championName = champ,
+                    championSide = champSide,
+                    rewardClaimed = true
+                )
                 _tournamentBracket.value = nextB
                 prefs.saveTournamentBracket(nextB)
             }

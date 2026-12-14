@@ -2,7 +2,13 @@ import {
   COLOR_ORDER,
   SAFE_TRACK_INDICES,
   getGlobalTrackIndex,
+  getTokenStationZone,
 } from './boardGeometry';
+import {
+  defaultSeatAvatarId,
+  defaultSeatName,
+  sanitizePlayerName,
+} from './playerProfileUtils';
 import type {
   AiDifficulty,
   DiceMode,
@@ -13,6 +19,7 @@ import type {
   PlayerColor,
   PlayerConfig,
   PlayerStats,
+  SeatProfile,
   TeamControlMode,
   TokenState,
   TournamentBracket,
@@ -78,38 +85,66 @@ export function getControllableColors(
   return hasFinishedAllOwnTokens(state, activeColor) ? [partner] : [activeColor];
 }
 
-export function buildDefaultTeamPlayers(userProfile?: UserProfile): PlayerConfig[] {
+export function buildDefaultTeamPlayers(
+  userProfile?: UserProfile,
+  seatProfiles?: Record<PlayerColor, SeatProfile>
+): PlayerConfig[] {
+  const redSeat = seatProfiles?.RED;
+  const greenSeat = seatProfiles?.GREEN;
+  const yellowSeat = seatProfiles?.YELLOW;
+  const blueSeat = seatProfiles?.BLUE;
+
   const customProfileName =
     userProfile?.name?.trim() &&
     userProfile.name.trim() !== 'Champion' &&
     userProfile.name.trim() !== 'Player 1'
-      ? userProfile.name.trim()
+      ? sanitizePlayerName(userProfile.name, 'Player 1')
       : null;
 
   return [
     {
       color: 'RED',
-      name: customProfileName ?? 'Player 1',
+      name: redSeat
+        ? sanitizePlayerName(redSeat.name, 'Player 1')
+        : customProfileName ?? 'Player 1',
       isComputer: false,
-      avatarId: userProfile ? userProfile.avatarId : 0,
+      avatarId: redSeat ? redSeat.avatarId : userProfile ? userProfile.avatarId : 0,
+      customAvatarPath:
+        redSeat?.customAvatarPath ?? userProfile?.customAvatarPath ?? null,
+      playerId: redSeat?.playerId ?? 'player_red',
     },
     {
       color: 'GREEN',
-      name: 'Opponent 1',
+      name:
+        greenSeat && greenSeat.isCustom
+          ? sanitizePlayerName(greenSeat.name, 'Opponent 1')
+          : 'Opponent 1',
       isComputer: false,
-      avatarId: 2,
+      avatarId: greenSeat ? greenSeat.avatarId : 2,
+      customAvatarPath: greenSeat?.customAvatarPath ?? null,
+      playerId: greenSeat?.playerId ?? 'player_green',
     },
     {
       color: 'YELLOW',
-      name: 'Partner 1',
+      name:
+        yellowSeat && yellowSeat.isCustom
+          ? sanitizePlayerName(yellowSeat.name, 'Partner 1')
+          : 'Partner 1',
       isComputer: false,
-      avatarId: 4,
+      avatarId: yellowSeat ? yellowSeat.avatarId : 4,
+      customAvatarPath: yellowSeat?.customAvatarPath ?? null,
+      playerId: yellowSeat?.playerId ?? 'player_yellow',
     },
     {
       color: 'BLUE',
-      name: 'Opponent 2',
+      name:
+        blueSeat && blueSeat.isCustom
+          ? sanitizePlayerName(blueSeat.name, 'Opponent 2')
+          : 'Opponent 2',
       isComputer: false,
-      avatarId: 6,
+      avatarId: blueSeat ? blueSeat.avatarId : 6,
+      customAvatarPath: blueSeat?.customAvatarPath ?? null,
+      playerId: blueSeat?.playerId ?? 'player_blue',
     },
   ];
 }
@@ -203,7 +238,8 @@ export function isLuckyDiceActive(
 export function buildDefaultPlayers(
   playerCount: 2 | 3 | 4,
   mode: GameMode,
-  userProfile?: UserProfile
+  userProfile?: UserProfile,
+  seatProfiles?: Record<PlayerColor, SeatProfile>
 ): PlayerConfig[] {
   const activeColors: PlayerColor[] =
     playerCount === 2
@@ -219,19 +255,37 @@ export function buildDefaultPlayers(
     userProfile?.name?.trim() &&
     userProfile.name.trim() !== 'Champion' &&
     userProfile.name.trim() !== 'Player 1'
-      ? userProfile.name.trim()
+      ? sanitizePlayerName(userProfile.name, 'Player 1')
       : null;
 
   return activeColors.map((color, idx) => {
     const isBot = isAiMode && idx > 0;
+    const seat = seatProfiles?.[color];
     const neutralName = `Player ${idx + 1}`;
-    const resolvedName =
-      idx === 0 && !isBot && customProfileName ? customProfileName : neutralName;
+    const resolvedName = seat
+      ? seat.isCustom || idx === 0
+        ? sanitizePlayerName(seat.name, neutralName)
+        : neutralName
+      : idx === 0 && !isBot && customProfileName
+        ? customProfileName
+        : neutralName;
+    const resolvedAvatarId = seat
+      ? seat.avatarId
+      : idx === 0 && !isBot && userProfile
+        ? userProfile.avatarId
+        : defaultSeatAvatarId(color);
+    const resolvedCustomAvatar = seat
+      ? seat.customAvatarPath
+      : idx === 0 && !isBot && userProfile
+        ? (userProfile.customAvatarPath ?? null)
+        : null;
     return {
       color,
       name: resolvedName,
       isComputer: isBot,
-      avatarId: idx === 0 && !isBot && userProfile ? userProfile.avatarId : (idx + 2) % 8,
+      avatarId: resolvedAvatarId,
+      customAvatarPath: resolvedCustomAvatar,
+      playerId: seat?.playerId ?? `player_${color.toLowerCase()}`,
     };
   });
 }
@@ -245,6 +299,14 @@ export function createInitialGameState(
   teamControlMode?: TeamControlMode,
   diceMode?: DiceMode
 ): GameState {
+  const sanitizedPlayers: PlayerConfig[] = players.map((p) => ({
+    ...p,
+    name: sanitizePlayerName(p.name, defaultSeatName(p.color)),
+    avatarId: p.avatarId ?? defaultSeatAvatarId(p.color),
+    customAvatarPath: p.customAvatarPath ?? null,
+    playerId: p.playerId ?? `player_${p.color.toLowerCase()}`,
+  }));
+
   const tokens: Record<PlayerColor, TokenState[]> = {
     RED: [],
     GREEN: [],
@@ -273,10 +335,10 @@ export function createInitialGameState(
     // Preserve clockwise seating [RED, GREEN, YELLOW, BLUE] so teammates are opposite
     // and turns always alternate Team 1 -> Team 2 -> Team 1 -> Team 2, while rotating
     // the starting seat uniformly (25% chance each) for fair first-turn selection.
-    const clockwise = COLOR_ORDER.map((c) => players.find((p) => p.color === c)).filter(
+    const clockwise = COLOR_ORDER.map((c) => sanitizedPlayers.find((p) => p.color === c)).filter(
       (p): p is PlayerConfig => Boolean(p)
     );
-    const ordered = clockwise.length === 4 ? clockwise : [...players];
+    const ordered = clockwise.length === 4 ? clockwise : [...sanitizedPlayers];
     const startOffset = ordered.length > 0 ? randomIntFn(ordered.length) : 0;
     randomizedPlayers = [
       ...ordered.slice(startOffset),
@@ -285,7 +347,7 @@ export function createInitialGameState(
   } else {
     // Unbiased Fisher-Yates shuffle gives every player exact 1/N chance to start first
     // and randomizes the turn order independently on every new match.
-    randomizedPlayers = [...players];
+    randomizedPlayers = [...sanitizedPlayers];
     for (let i = randomizedPlayers.length - 1; i > 0; i--) {
       const j = randomIntFn(i + 1);
       const tmp = randomizedPlayers[i];
@@ -318,8 +380,47 @@ export function createInitialGameState(
     lastEventMessage: `${randomizedPlayers[0].name} rolls first`,
     winnerColor: null,
     finishedOrder: [],
+    tokenStationZones: deriveTokenStationZones(tokens),
     updatedAt: Date.now(),
   };
+}
+
+export function deriveTokenStationZones(
+  tokens: Record<PlayerColor, TokenState[]>
+): Record<string, PlayerColor | null> {
+  const map: Record<string, PlayerColor | null> = {};
+  for (const color of COLOR_ORDER) {
+    for (const tok of tokens[color] ?? []) {
+      map[tok.id] = getTokenStationZone(tok.color, tok.progress);
+    }
+  }
+  return map;
+}
+
+export function detectStationZoneStep(
+  tokenColor: PlayerColor,
+  oldProgress: number,
+  newProgress: number,
+  previousZone: PlayerColor | null
+): { entryStep: number | null; enteredZone: PlayerColor | null } {
+  if (oldProgress < 0) {
+    return { entryStep: null, enteredZone: null };
+  }
+  let runningZone: PlayerColor | null =
+    previousZone ?? getTokenStationZone(tokenColor, oldProgress);
+  let entryStep: number | null = null;
+  let enteredZone: PlayerColor | null = null;
+  for (let step = oldProgress + 1; step <= newProgress; step++) {
+    const stepZone = getTokenStationZone(tokenColor, step);
+    if (stepZone !== runningZone) {
+      if (stepZone !== null && stepZone !== tokenColor && enteredZone === null) {
+        entryStep = step;
+        enteredZone = stepZone;
+      }
+      runningZone = stepZone;
+    }
+  }
+  return { entryStep, enteredZone };
 }
 
 export function createTournamentBracket(
@@ -332,19 +433,46 @@ export function createTournamentBracket(
     semi1: {
       matchId: `semi1_${Date.now()}`,
       stage: 'SEMI_1',
-      playerA: { name: userProfile.name, isComputer: false, avatarId: userProfile.avatarId },
-      playerB: { name: 'Bot Sapphire', isComputer: true, avatarId: 3 },
+      playerA: {
+        name: sanitizePlayerName(userProfile.name, 'Player 1'),
+        isComputer: false,
+        avatarId: userProfile.avatarId,
+        customAvatarPath: userProfile.customAvatarPath ?? null,
+        playerId: 'player_red',
+      },
+      playerB: {
+        name: 'Bot Sapphire',
+        isComputer: true,
+        avatarId: 3,
+        customAvatarPath: null,
+        playerId: 'tour_bot_sapphire',
+      },
       winnerName: null,
+      winnerSide: null,
     },
     semi2: {
       matchId: `semi2_${Date.now()}`,
       stage: 'SEMI_2',
-      playerA: { name: 'Bot Emerald', isComputer: true, avatarId: 4 },
-      playerB: { name: 'Bot Royal', isComputer: true, avatarId: 5 },
+      playerA: {
+        name: 'Bot Emerald',
+        isComputer: true,
+        avatarId: 4,
+        customAvatarPath: null,
+        playerId: 'tour_bot_emerald',
+      },
+      playerB: {
+        name: 'Bot Royal',
+        isComputer: true,
+        avatarId: 5,
+        customAvatarPath: null,
+        playerId: 'tour_bot_royal',
+      },
       winnerName: null,
+      winnerSide: null,
     },
     finalMatch: null,
     championName: null,
+    championSide: null,
     rewardClaimed: false,
   };
 }
@@ -618,7 +746,17 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
   const movingPartnerToken = tokenColor !== moverColor;
 
   const wasInYard = targetToken.progress === -1;
-  const newProgress = wasInYard ? 0 : targetToken.progress + diceValue;
+  const oldProgress = targetToken.progress;
+  const newProgress = wasInYard ? 0 : oldProgress + diceValue;
+  const prevZone =
+    state.tokenStationZones?.[tokenId] ??
+    getTokenStationZone(tokenColor, oldProgress);
+  const { enteredZone: enteredOpponentStationZone } = detectStationZoneStep(
+    tokenColor,
+    oldProgress,
+    newProgress,
+    prevZone
+  );
   targetToken.progress = newProgress;
 
   const deployed = wasInYard;
@@ -642,6 +780,15 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
       }
       if (capturedToken) break;
     }
+  }
+
+  const updatedStationZones: Record<string, PlayerColor | null> = {
+    ...(state.tokenStationZones ?? {}),
+    ...deriveTokenStationZones(updatedTokens),
+    [tokenId]: getTokenStationZone(tokenColor, newProgress),
+  };
+  if (capturedToken) {
+    updatedStationZones[capturedToken.id] = null;
   }
 
   // Lucky 7 Offline mode bonus meter: increments by +1 on moves, +2 on captures/safe zones/6s
@@ -774,6 +921,7 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
     winnerColor,
     winningTeam,
     finishedOrder,
+    tokenStationZones: updatedStationZones,
     updatedAt: Date.now(),
   };
 
@@ -786,6 +934,7 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
     extraTurn,
     matchFinished,
     lucky7Triggered,
+    enteredOpponentStationZone,
   };
 }
 

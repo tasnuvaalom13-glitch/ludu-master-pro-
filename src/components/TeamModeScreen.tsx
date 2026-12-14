@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Crown,
   LockOpen,
+  Pencil,
   Play,
   Shield,
   User,
@@ -12,22 +13,43 @@ import {
 } from 'lucide-react';
 import { COLOR_META } from '../game/boardGeometry';
 import { buildDefaultTeamPlayers } from '../game/ludoEngine';
+import {
+  MAX_PLAYER_NAME_LENGTH,
+  defaultSeatAvatarId,
+  defaultSeatName,
+  getDraftNameLength,
+  hasDuplicatePlayerName,
+  isDraftNameBlank,
+  limitDraftPlayerName,
+  sanitizePlayerName,
+} from '../game/playerProfileUtils';
 import type {
   AiDifficulty,
   DiceMode,
+  PlayerColor,
   PlayerConfig,
+  SeatProfile,
   TeamControlMode,
   UserProfile,
 } from '../game/types';
 import { DiceModeSelector } from './DiceModeSelector';
+import { EditPlayerProfileModal } from './EditPlayerProfileModal';
 import { PlayerAvatar } from './PlayerAvatar';
 
 interface TeamModeScreenProps {
   userProfile: UserProfile;
+  seatProfiles: Record<PlayerColor, SeatProfile>;
   difficulty: AiDifficulty;
   selectedDiceMode: DiceMode;
   onSelectDifficulty: (diff: AiDifficulty) => void;
   onSelectDiceMode: (diceMode: DiceMode) => void;
+  onSaveSeatProfile: (
+    color: PlayerColor,
+    name: string,
+    avatarId: number,
+    customAvatarPath: string | null
+  ) => void;
+  onRestoreDefaultSeat: (color: PlayerColor) => SeatProfile;
   onStartTeamMatch: (
     teamControlMode: TeamControlMode,
     players: PlayerConfig[],
@@ -38,20 +60,33 @@ interface TeamModeScreenProps {
 
 export const TeamModeScreen: React.FC<TeamModeScreenProps> = ({
   userProfile,
+  seatProfiles,
   difficulty,
   selectedDiceMode,
   onSelectDifficulty,
   onSelectDiceMode,
+  onSaveSeatProfile,
+  onRestoreDefaultSeat,
   onStartTeamMatch,
   onBack,
 }) => {
   const [teamControlMode, setTeamControlMode] =
     useState<TeamControlMode>('UNLOCK_PARTNER');
   const [players, setPlayers] = useState<PlayerConfig[]>(() =>
-    buildDefaultTeamPlayers(userProfile)
+    buildDefaultTeamPlayers(userProfile, seatProfiles)
   );
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
   const hasCpuPlayer = players.some((p) => p.isComputer);
+  const resolvedNames = players.map((p, idx) =>
+    sanitizePlayerName(p.name, `Player ${idx + 1}`)
+  );
+  const duplicateDetected = resolvedNames.some((n, i) =>
+    hasDuplicatePlayerName(
+      n,
+      resolvedNames.filter((_, j) => j !== i)
+    )
+  );
 
   const applyRosterPreset = (preset: 'LOCAL_4' | 'HUMANS_VS_CPU' | 'SOLO_TEAM') => {
     setPlayers((prev) =>
@@ -76,10 +111,19 @@ export const TeamModeScreen: React.FC<TeamModeScreenProps> = ({
   };
 
   const handleStart = () => {
-    const cleaned = players.map((p, idx) => ({
-      ...p,
-      name: p.name.trim() || `Player ${idx + 1}`,
-    }));
+    const cleaned = players.map((p, idx) => {
+      const cleanName = sanitizePlayerName(p.name, `Player ${idx + 1}`);
+      onSaveSeatProfile(
+        p.color,
+        cleanName,
+        p.avatarId ?? defaultSeatAvatarId(p.color),
+        p.customAvatarPath ?? null
+      );
+      return {
+        ...p,
+        name: cleanName,
+      };
+    });
     onStartTeamMatch(teamControlMode, cleaned, difficulty);
   };
 
@@ -277,62 +321,103 @@ export const TeamModeScreen: React.FC<TeamModeScreenProps> = ({
               {team.indices.map((seatIdx) => {
                 const p = players[seatIdx];
                 const meta = COLOR_META[p.color];
+                const len = getDraftNameLength(p.name);
+                const isBlank = isDraftNameBlank(p.name);
                 return (
                   <div
                     key={p.color}
                     className="rounded-xl bg-[#101C36]/90 border border-white/10 p-2.5 flex flex-col gap-2"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <PlayerAvatar avatarId={p.avatarId ?? seatIdx} size="sm" className="!w-7 !h-7" />
+                      <div className="flex items-center gap-2 min-w-0">
+                        <PlayerAvatar
+                          avatarId={p.avatarId ?? defaultSeatAvatarId(p.color)}
+                          customAvatarUrl={p.customAvatarPath}
+                          size="sm"
+                          className="!w-8 !h-8"
+                        />
                         <span
                           className="w-3 h-3 rounded-full border border-white/50 shrink-0"
                           style={{ backgroundColor: meta.primary }}
                         />
-                        <span className="font-display text-xs font-bold text-white">
+                        <span className="font-display text-xs font-bold text-white truncate">
                           {meta.label}
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSeat(seatIdx, { isComputer: !p.isComputer })
-                        }
-                        className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border ${
-                          p.isComputer
-                            ? 'bg-[#20B981]/20 border-[#20B981]/50 text-[#7CE0B8]'
-                            : 'bg-[#358CEB]/20 border-[#358CEB]/50 text-[#87BFF5]'
-                        }`}
-                      >
-                        {p.isComputer ? (
-                          <>
-                            <Bot className="w-3 h-3" />
-                            <span>CPU</span>
-                          </>
-                        ) : (
-                          <>
-                            <User className="w-3 h-3" />
-                            <span>Human</span>
-                          </>
-                        )}
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setEditingIndex(seatIdx)}
+                          aria-label={`Edit ${p.name}`}
+                          className="min-h-[30px] px-2 py-1 rounded-lg bg-[#172849] border border-[#F4C45E]/55 text-[#F4C45E] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSeat(seatIdx, { isComputer: !p.isComputer })
+                          }
+                          className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer border ${
+                            p.isComputer
+                              ? 'bg-[#20B981]/20 border-[#20B981]/50 text-[#7CE0B8]'
+                              : 'bg-[#358CEB]/20 border-[#358CEB]/50 text-[#87BFF5]'
+                          }`}
+                        >
+                          {p.isComputer ? (
+                            <>
+                              <Bot className="w-3 h-3" />
+                              <span>CPU</span>
+                            </>
+                          ) : (
+                            <>
+                              <User className="w-3 h-3" />
+                              <span>Human</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
-                    <input
-                      type="text"
-                      maxLength={16}
-                      value={p.name}
-                      onChange={(e) => updateSeat(seatIdx, { name: e.target.value })}
-                      placeholder={`Player ${seatIdx + 1}`}
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#172849] border border-white/10 text-white text-xs font-medium focus:outline-none focus:border-[#F4C45E]"
-                    />
+                    <div className="flex flex-col gap-1">
+                      <input
+                        type="text"
+                        value={p.name}
+                        onChange={(e) =>
+                          updateSeat(seatIdx, {
+                            name: limitDraftPlayerName(e.target.value),
+                          })
+                        }
+                        placeholder={`Player ${seatIdx + 1}`}
+                        className={`w-full min-h-[38px] px-3 rounded-lg bg-[#172849] border text-white text-xs font-medium focus:outline-none ${
+                          isBlank
+                            ? 'border-[#E74750] focus:border-[#E74750]'
+                            : 'border-white/10 focus:border-[#F4C45E]'
+                        }`}
+                      />
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className={isBlank ? 'text-[#F58E94]' : 'text-slate-400'}>
+                          {isBlank ? `Defaults to Player ${seatIdx + 1}` : 'English / বাংলা'}
+                        </span>
+                        <span className="font-mono-num text-[#F4C45E]">
+                          {len}/{MAX_PLAYER_NAME_LENGTH}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 );
               })}
             </div>
           ))}
         </div>
+
+        {duplicateDetected && (
+          <div className="rounded-xl bg-[#F4C45E]/15 border border-[#F4C45E]/45 px-4 py-2 text-xs text-[#F4C45E]">
+            Duplicate player names detected. Team badges and seat colors will still track turns cleanly.
+          </div>
+        )}
 
         {/* AI Difficulty if any CPU seat enabled */}
         {hasCpuPlayer && (
@@ -379,6 +464,39 @@ export const TeamModeScreen: React.FC<TeamModeScreenProps> = ({
           <span>Start 2v2 Team Match</span>
         </button>
       </div>
+
+      {editingIndex !== null && players[editingIndex] && (
+        <EditPlayerProfileModal
+          playerColor={players[editingIndex].color}
+          slotLabel={`Team ${players[editingIndex].color === 'RED' || players[editingIndex].color === 'YELLOW' ? '1' : '2'} · ${COLOR_META[players[editingIndex].color].label}`}
+          initialName={players[editingIndex].name}
+          initialAvatarId={
+            players[editingIndex].avatarId ?? defaultSeatAvatarId(players[editingIndex].color)
+          }
+          initialCustomAvatarPath={players[editingIndex].customAvatarPath}
+          otherPlayerNames={resolvedNames.filter((_, i) => i !== editingIndex)}
+          onSave={(newName, newAvatarId, newCustomUrl) => {
+            const target = players[editingIndex];
+            updateSeat(editingIndex, {
+              name: newName,
+              avatarId: newAvatarId,
+              customAvatarPath: newCustomUrl,
+            });
+            onSaveSeatProfile(target.color, newName, newAvatarId, newCustomUrl);
+          }}
+          onRestoreDefault={() => {
+            const target = players[editingIndex];
+            const restored = onRestoreDefaultSeat(target.color);
+            updateSeat(editingIndex, {
+              name: defaultSeatName(target.color),
+              avatarId: restored.avatarId,
+              customAvatarPath: restored.customAvatarPath,
+            });
+          }}
+          onClose={() => setEditingIndex(null)}
+        />
+      )}
     </main>
   );
 };
+

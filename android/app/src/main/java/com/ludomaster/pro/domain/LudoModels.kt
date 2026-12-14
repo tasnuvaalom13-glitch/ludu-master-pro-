@@ -65,6 +65,7 @@ enum class SoundCategory(
     TOKEN_MOVE("token_move", "Token Movement Sound", "Step hops along the track"),
     TOKEN_CAPTURE("token_capture", "Token Capture Sound", "Knockout impact on capture"),
     SAFE_ZONE("safe_zone", "Safe Zone Sound", "Arrival on Star or Start safe square"),
+    STATION_ENTRY("station_entry", "Station Entry Sound", "Alert when entering an opponent's station zone"),
     TURN_NOTIFY("turn_notify", "Player Turn Sound", "Chime when a new turn starts"),
     VICTORY("victory", "Victory Sound", "Match winner celebration"),
     BACKGROUND_MUSIC("background_music", "Background Music", "Menu & gameplay soundtrack", isMusic = true)
@@ -102,7 +103,9 @@ data class PlayerConfig(
     val color: PlayerColor,
     val name: String,
     val isComputer: Boolean,
-    val avatarId: Int = 0
+    val avatarId: Int = 0,
+    val customAvatarPath: String? = null,
+    val playerId: String = "player_${color.name.lowercase()}"
 )
 
 data class PlayerStats(
@@ -120,7 +123,8 @@ data class UserProfile(
     val matchesPlayed: Int = 0,
     val matchesWon: Int = 0,
     val tournamentsWon: Int = 0,
-    val totalCaptures: Int = 0
+    val totalCaptures: Int = 0,
+    val customAvatarPath: String? = null
 ) {
     val level: Int get() = 1 + (xp.coerceAtLeast(0) / 250)
     val levelProgress: Float get() = ((xp.coerceAtLeast(0) % 250) / 250f)
@@ -129,7 +133,9 @@ data class UserProfile(
 data class TournamentParticipant(
     val name: String,
     val isComputer: Boolean,
-    val avatarId: Int
+    val avatarId: Int,
+    val customAvatarPath: String? = null,
+    val playerId: String = "participant"
 )
 
 data class TournamentMatchInfo(
@@ -137,7 +143,8 @@ data class TournamentMatchInfo(
     val stage: String, // SEMI_1, SEMI_2, FINAL
     val playerA: TournamentParticipant,
     val playerB: TournamentParticipant,
-    val winnerName: String? = null
+    val winnerName: String? = null,
+    val winnerSide: String? = null // "A" or "B" to stay immune to duplicate names
 )
 
 data class TournamentBracket(
@@ -147,6 +154,7 @@ data class TournamentBracket(
     val semi2: TournamentMatchInfo,
     val finalMatch: TournamentMatchInfo? = null,
     val championName: String? = null,
+    val championSide: String? = null,
     val rewardClaimed: Boolean = false
 )
 
@@ -196,6 +204,7 @@ data class GameState(
     val lastEventMessage: String = "",
     val winnerColor: PlayerColor? = null,
     val finishedOrder: List<PlayerColor> = emptyList(),
+    val tokenStationZones: Map<String, PlayerColor?> = emptyMap(),
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -207,7 +216,8 @@ data class MoveOutcome(
     val reachedHome: Boolean,
     val extraTurn: Boolean,
     val matchFinished: Boolean,
-    val lucky7Triggered: Boolean
+    val lucky7Triggered: Boolean,
+    val enteredOpponentStationZone: PlayerColor? = null
 )
 
 data class PlayerRanking(

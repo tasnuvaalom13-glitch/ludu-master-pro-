@@ -25,15 +25,22 @@ import {
   createTournamentBracket,
   getTeamId,
 } from './game/ludoEngine';
+import {
+  defaultSeatAvatarId,
+  defaultSeatName,
+  sanitizePlayerName,
+} from './game/playerProfileUtils';
 import { soundFx } from './game/soundFx';
 import {
   clearSavedMatch,
   loadProfile,
   loadSavedMatch,
+  loadSeatProfiles,
   loadSettings,
   loadTournamentBracket,
   saveMatch,
   saveProfile,
+  saveSeatProfiles,
   saveSettings,
   saveTournamentBracket,
 } from './game/storage';
@@ -44,7 +51,9 @@ import type {
   GameMode,
   GameSettings,
   GameState,
+  PlayerColor,
   PlayerConfig,
+  SeatProfile,
   TeamControlMode,
   TournamentBracket,
   UserProfile,
@@ -54,6 +63,9 @@ export default function App() {
   const [screen, setScreen] = useState<AppScreen>('SPLASH');
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
+  const [seatProfiles, setSeatProfiles] = useState<Record<PlayerColor, SeatProfile>>(() =>
+    loadSeatProfiles(loadProfile())
+  );
   const [savedMatch, setSavedMatch] = useState<GameState | null>(() => loadSavedMatch());
   const [tournament, setTournament] = useState<TournamentBracket>(() => {
     const existing = loadTournamentBracket();
@@ -68,7 +80,7 @@ export default function App() {
   );
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4>(4);
   const [players, setPlayers] = useState<PlayerConfig[]>(() =>
-    buildDefaultPlayers(4, 'VS_COMPUTER', loadProfile())
+    buildDefaultPlayers(4, 'VS_COMPUTER', loadProfile(), loadSeatProfiles(loadProfile()))
   );
 
   // Active & completed match state
@@ -130,10 +142,96 @@ export default function App() {
     setSelectedDiceMode(diceMode);
   }, []);
 
-  const handleSaveProfile = useCallback((next: UserProfile) => {
-    setProfile(next);
-    saveProfile(next);
-  }, []);
+  const handleSaveSeatProfile = useCallback(
+    (
+      color: PlayerColor,
+      name: string,
+      avatarId: number,
+      customAvatarPath: string | null
+    ) => {
+      const cleanName = sanitizePlayerName(name, defaultSeatName(color));
+      const cleanAvatarId = ((Math.floor(avatarId) % 12) + 12) % 12;
+      const isCustom =
+        Boolean(customAvatarPath) ||
+        cleanName !== defaultSeatName(color) ||
+        cleanAvatarId !== defaultSeatAvatarId(color);
+
+      const updatedSeats: Record<PlayerColor, SeatProfile> = {
+        ...seatProfiles,
+        [color]: {
+          color,
+          playerId: `player_${color.toLowerCase()}`,
+          name: cleanName,
+          avatarId: cleanAvatarId,
+          customAvatarPath: customAvatarPath ?? null,
+          isCustom,
+        },
+      };
+      setSeatProfiles(updatedSeats);
+      saveSeatProfiles(updatedSeats);
+
+      let nextProfile = profile;
+      if (color === 'RED') {
+        nextProfile = {
+          ...profile,
+          name: cleanName,
+          avatarId: cleanAvatarId,
+          customAvatarPath: customAvatarPath ?? null,
+        };
+        setProfile(nextProfile);
+        saveProfile(nextProfile);
+
+        // Sync unstarted tournament bracket playerA
+        if (!tournament.semi1.winnerName) {
+          const syncedBracket: TournamentBracket = {
+            ...tournament,
+            semi1: {
+              ...tournament.semi1,
+              playerA: {
+                ...tournament.semi1.playerA,
+                name: cleanName,
+                avatarId: cleanAvatarId,
+                customAvatarPath: customAvatarPath ?? null,
+              },
+            },
+          };
+          setTournament(syncedBracket);
+          saveTournamentBracket(syncedBracket);
+        }
+      }
+
+      setPlayers((prev) =>
+        prev.map((p) =>
+          p.color === color
+            ? {
+                ...p,
+                name: cleanName,
+                avatarId: cleanAvatarId,
+                customAvatarPath: customAvatarPath ?? null,
+              }
+            : p
+        )
+      );
+    },
+    [profile, seatProfiles, tournament]
+  );
+
+  const handleRestoreDefaultSeat = useCallback(
+    (color: PlayerColor): SeatProfile => {
+      const defName = defaultSeatName(color);
+      const defAvatar = defaultSeatAvatarId(color);
+      handleSaveSeatProfile(color, defName, defAvatar, null);
+      return {
+        color,
+        playerId: `player_${color.toLowerCase()}`,
+        name: defName,
+        avatarId: defAvatar,
+        customAvatarPath: null,
+        isCustom: false,
+      };
+    },
+    [handleSaveSeatProfile]
+  );
 
   const handleSelectMode = useCallback(
     (mode: GameMode) => {
@@ -142,18 +240,18 @@ export default function App() {
       const nextCount: 2 | 3 | 4 =
         mode === 'LOCAL_MULTIPLAYER' && playerCount < 3 ? 3 : playerCount;
       setPlayerCount(nextCount);
-      setPlayers(buildDefaultPlayers(nextCount, mode, profile));
+      setPlayers(buildDefaultPlayers(nextCount, mode, profile, seatProfiles));
     },
-    [playerCount, profile]
+    [playerCount, profile, seatProfiles]
   );
 
   const handleChangePlayerCount = useCallback(
     (count: 2 | 3 | 4) => {
       soundFx.buttonClick();
       setPlayerCount(count);
-      setPlayers(buildDefaultPlayers(count, selectedMode, profile));
+      setPlayers(buildDefaultPlayers(count, selectedMode, profile, seatProfiles));
     },
-    [profile, selectedMode]
+    [profile, seatProfiles, selectedMode]
   );
 
   const handleUpdatePlayer = useCallback(
@@ -243,7 +341,7 @@ export default function App() {
     (count: 2 | 3 | 4, diff: AiDifficulty) => {
       soundFx.buttonClick();
       soundFx.turnNotify();
-      const l7Players = buildDefaultPlayers(count, 'LUCKY_7', profile);
+      const l7Players = buildDefaultPlayers(count, 'LUCKY_7', profile, seatProfiles);
       launchMatch(
         createInitialGameState(
           l7Players,
@@ -256,7 +354,7 @@ export default function App() {
         )
       );
     },
-    [launchMatch, profile, selectedDiceMode]
+    [launchMatch, profile, seatProfiles, selectedDiceMode]
   );
 
   const handleStartTournamentMatch = useCallback(
@@ -271,12 +369,16 @@ export default function App() {
           name: matchup.playerA.name,
           isComputer: matchup.playerA.isComputer,
           avatarId: matchup.playerA.avatarId,
+          customAvatarPath: matchup.playerA.customAvatarPath ?? null,
+          playerId: matchup.playerA.playerId ?? 'tour_a',
         },
         {
           color: 'YELLOW',
           name: matchup.playerB.name,
           isComputer: matchup.playerB.isComputer,
           avatarId: matchup.playerB.avatarId,
+          customAvatarPath: matchup.playerB.customAvatarPath ?? null,
+          playerId: matchup.playerB.playerId ?? 'tour_b',
         },
       ];
       launchMatch(
@@ -298,17 +400,24 @@ export default function App() {
     soundFx.buttonClick();
     const pickA = Math.random() < 0.5;
     const winner = pickA ? tournament.semi2.playerA : tournament.semi2.playerB;
-    const updatedSemi2 = { ...tournament.semi2, winnerName: winner.name };
+    const winnerSide: 'A' | 'B' = pickA ? 'A' : 'B';
+    const updatedSemi2 = {
+      ...tournament.semi2,
+      winnerName: winner.name,
+      winnerSide,
+    };
+    const semi1HumanWon =
+      tournament.semi1.winnerSide === 'A' ||
+      (!tournament.semi1.winnerSide &&
+        tournament.semi1.winnerName === tournament.semi1.playerA.name);
     const finalMatch = tournament.semi1.winnerName
       ? {
           matchId: `final_${Date.now()}`,
           stage: 'FINAL' as const,
-          playerA:
-            tournament.semi1.winnerName === tournament.semi1.playerA.name
-              ? tournament.semi1.playerA
-              : tournament.semi1.playerB,
+          playerA: semi1HumanWon ? tournament.semi1.playerA : tournament.semi1.playerB,
           playerB: winner,
           winnerName: null,
+          winnerSide: null,
         }
       : null;
 
@@ -380,40 +489,55 @@ export default function App() {
       let wonTournamentCup = false;
       if (finalState.mode === 'TOURNAMENT' && finalState.tournamentStage) {
         if (finalState.tournamentStage === 'SEMI_1') {
-          const semi1Win = winnerCfg?.name ?? tournament.semi1.playerB.name;
-          const semi2Winner =
-            tournament.semi2.winnerName ??
-            (Math.random() < 0.5
-              ? tournament.semi2.playerA.name
-              : tournament.semi2.playerB.name);
-          const semi2WinnerObj =
-            semi2Winner === tournament.semi2.playerA.name
-              ? tournament.semi2.playerA
-              : tournament.semi2.playerB;
+          const winnerIsHumanSeat = finalState.winnerColor === 'RED';
+          const semi1Win = winnerIsHumanSeat
+            ? tournament.semi1.playerA.name
+            : tournament.semi1.playerB.name;
+          const semi1Side: 'A' | 'B' = winnerIsHumanSeat ? 'A' : 'B';
+
+          const pickSemi2A =
+            tournament.semi2.winnerSide !== null && tournament.semi2.winnerSide !== undefined
+              ? tournament.semi2.winnerSide === 'A'
+              : tournament.semi2.winnerName
+                ? tournament.semi2.winnerName === tournament.semi2.playerA.name
+                : Math.random() < 0.5;
+          const semi2WinnerObj = pickSemi2A
+            ? tournament.semi2.playerA
+            : tournament.semi2.playerB;
+          const semi2Side: 'A' | 'B' = pickSemi2A ? 'A' : 'B';
 
           const nextBracket: TournamentBracket = {
             ...tournament,
-            semi1: { ...tournament.semi1, winnerName: semi1Win },
-            semi2: { ...tournament.semi2, winnerName: semi2Winner },
-            finalMatch:
-              semi1Win === tournament.semi1.playerA.name
-                ? {
-                    matchId: `final_${Date.now()}`,
-                    stage: 'FINAL',
-                    playerA: tournament.semi1.playerA,
-                    playerB: semi2WinnerObj,
-                    winnerName: null,
-                  }
-                : null,
+            semi1: { ...tournament.semi1, winnerName: semi1Win, winnerSide: semi1Side },
+            semi2: {
+              ...tournament.semi2,
+              winnerName: semi2WinnerObj.name,
+              winnerSide: semi2Side,
+            },
+            finalMatch: winnerIsHumanSeat
+              ? {
+                  matchId: `final_${Date.now()}`,
+                  stage: 'FINAL',
+                  playerA: tournament.semi1.playerA,
+                  playerB: semi2WinnerObj,
+                  winnerName: null,
+                  winnerSide: null,
+                }
+              : null,
           };
           setTournament(nextBracket);
           saveTournamentBracket(nextBracket);
         } else if (finalState.tournamentStage === 'FINAL') {
-          const champName = winnerCfg?.name ?? tournament.finalMatch?.playerB.name ?? null;
-          wonTournamentCup = champName === profile.name;
+          const winnerIsHumanSeat = finalState.winnerColor === 'RED';
+          const champName = winnerIsHumanSeat
+            ? tournament.finalMatch?.playerA.name ?? profile.name
+            : tournament.finalMatch?.playerB.name ?? null;
+          const champSide: 'A' | 'B' = winnerIsHumanSeat ? 'A' : 'B';
+          wonTournamentCup = winnerIsHumanSeat;
           const nextBracket: TournamentBracket = {
             ...tournament,
             championName: champName,
+            championSide: champSide,
             rewardClaimed: true,
           };
           setTournament(nextBracket);
@@ -474,7 +598,7 @@ export default function App() {
           onSelectVsComputer={() => {
             soundFx.buttonClick();
             setSelectedMode('VS_COMPUTER');
-            setPlayers(buildDefaultPlayers(playerCount, 'VS_COMPUTER', profile));
+            setPlayers(buildDefaultPlayers(playerCount, 'VS_COMPUTER', profile, seatProfiles));
             setScreen('MODE_SELECT');
           }}
           onSelectDuoMode={() => {
@@ -486,7 +610,7 @@ export default function App() {
             setSelectedMode('LOCAL_MULTIPLAYER');
             const cnt: 3 | 4 = playerCount === 4 ? 4 : 3;
             setPlayerCount(cnt);
-            setPlayers(buildDefaultPlayers(cnt, 'LOCAL_MULTIPLAYER', profile));
+            setPlayers(buildDefaultPlayers(cnt, 'LOCAL_MULTIPLAYER', profile, seatProfiles));
             setScreen('PLAYER_SELECT');
           }}
           onSelectTeamMode={() => {
@@ -547,6 +671,7 @@ export default function App() {
       {screen === 'DUO_MODE' && (
         <DuoModeScreen
           userProfile={profile}
+          seatProfiles={seatProfiles}
           difficulty={selectedDifficulty}
           selectedDiceMode={selectedDiceMode}
           onSelectDifficulty={(diff) => {
@@ -554,6 +679,8 @@ export default function App() {
             setSelectedDifficulty(diff);
           }}
           onSelectDiceMode={handleSelectDiceMode}
+          onSaveSeatProfile={handleSaveSeatProfile}
+          onRestoreDefaultSeat={handleRestoreDefaultSeat}
           onStartDuoMatch={handleStartDuoMatch}
           onBack={() => {
             soundFx.buttonClick();
@@ -565,6 +692,7 @@ export default function App() {
       {screen === 'TEAM_MODE' && (
         <TeamModeScreen
           userProfile={profile}
+          seatProfiles={seatProfiles}
           difficulty={selectedDifficulty}
           selectedDiceMode={selectedDiceMode}
           onSelectDifficulty={(diff) => {
@@ -572,6 +700,8 @@ export default function App() {
             setSelectedDifficulty(diff);
           }}
           onSelectDiceMode={handleSelectDiceMode}
+          onSaveSeatProfile={handleSaveSeatProfile}
+          onRestoreDefaultSeat={handleRestoreDefaultSeat}
           onStartTeamMatch={handleStartTeamMatch}
           onBack={() => {
             soundFx.buttonClick();
@@ -588,6 +718,8 @@ export default function App() {
           selectedDiceMode={selectedDiceMode}
           onChangePlayerCount={handleChangePlayerCount}
           onUpdatePlayer={handleUpdatePlayer}
+          onSaveSeatProfile={handleSaveSeatProfile}
+          onRestoreDefaultSeat={handleRestoreDefaultSeat}
           onSelectDiceMode={handleSelectDiceMode}
           onStartMatch={handleStartMatch}
           onBack={() => {
@@ -638,10 +770,12 @@ export default function App() {
       {screen === 'PROFILE' && (
         <ProfileScreen
           profile={profile}
-          onSaveProfile={(next) => {
+          seatProfiles={seatProfiles}
+          onSaveSeatProfile={(color, name, avatarId, customAvatarPath) => {
             soundFx.buttonClick();
-            handleSaveProfile(next);
+            handleSaveSeatProfile(color, name, avatarId, customAvatarPath);
           }}
+          onRestoreDefaultSeat={handleRestoreDefaultSeat}
           onBack={() => {
             soundFx.buttonClick();
             setScreen('HOME');

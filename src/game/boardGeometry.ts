@@ -168,6 +168,32 @@ export function getGlobalTrackIndex(color: PlayerColor, progress: number): numbe
   return (COLOR_START_OFFSET[color] + progress) % 52;
 }
 
+/**
+ * Maps a 52-cell outer track index (0..51) to its half-open Station Zone [start_i, next_start).
+ * RED: 0..12, GREEN: 13..25, YELLOW: 26..38, BLUE: 39..51.
+ */
+export function getStationZoneForTrackIndex(
+  trackIndex: number | null
+): PlayerColor | null {
+  if (trackIndex === null) return null;
+  const idx = ((trackIndex % 52) + 52) % 52;
+  if (idx < 13) return 'RED';
+  if (idx < 26) return 'GREEN';
+  if (idx < 39) return 'YELLOW';
+  return 'BLUE';
+}
+
+/**
+ * Returns the Station Zone for a token at the given progress, or null when in Home Yard (-1),
+ * Colored Home Column (51..55), or Finished (56).
+ */
+export function getTokenStationZone(
+  color: PlayerColor,
+  progress: number
+): PlayerColor | null {
+  return getStationZoneForTrackIndex(getGlobalTrackIndex(color, progress));
+}
+
 export function getTokenBoardCoord(
   color: PlayerColor,
   slotIndex: number,

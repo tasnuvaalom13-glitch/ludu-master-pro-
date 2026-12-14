@@ -55,32 +55,32 @@ private data class StudioColorSpec(
 
 private fun studioColorFor(color: PlayerColor): StudioColorSpec = when (color) {
     PlayerColor.RED -> StudioColorSpec(
-        highlight = Color(0xFFFF9AA2),
-        mid = Color(0xFFD92B3A),
-        deep = Color(0xFF8F121D),
-        rimBounce = Color(0xFFF87171),
-        outline = Color(0xFF560810)
+        highlight = Color(0xFFFF8590),
+        mid = Color(0xFFE52D3C),
+        deep = Color(0xFF96111D),
+        rimBounce = Color(0xFFFCA5A5),
+        outline = Color(0xFF590810)
     )
     PlayerColor.GREEN -> StudioColorSpec(
-        highlight = Color(0xFF86EFAC),
-        mid = Color(0xFF16A36E),
-        deep = Color(0xFF0A6242),
-        rimBounce = Color(0xFF34D399),
-        outline = Color(0xFF053D29)
+        highlight = Color(0xFF7BF2B7),
+        mid = Color(0xFF14B877),
+        deep = Color(0xFF096844),
+        rimBounce = Color(0xFF6EE7B7),
+        outline = Color(0xFF043D28)
     )
     PlayerColor.YELLOW -> StudioColorSpec(
-        highlight = Color(0xFFFEF08A),
-        mid = Color(0xFFECC034),
-        deep = Color(0xFFA67508),
-        rimBounce = Color(0xFFFDE047),
-        outline = Color(0xFF614104)
+        highlight = Color(0xFFFFF199),
+        mid = Color(0xFFF2C230),
+        deep = Color(0xFFAD7806),
+        rimBounce = Color(0xFFFDE68A),
+        outline = Color(0xFF634204)
     )
     PlayerColor.BLUE -> StudioColorSpec(
-        highlight = Color(0xFF93C5FD),
-        mid = Color(0xFF2574D9),
-        deep = Color(0xFF14448A),
-        rimBounce = Color(0xFF60A5FA),
-        outline = Color(0xFF0B2757)
+        highlight = Color(0xFF85CAFF),
+        mid = Color(0xFF2178E6),
+        deep = Color(0xFF104596),
+        rimBounce = Color(0xFF93C5FD),
+        outline = Color(0xFF092758)
     )
 }
 
@@ -348,7 +348,7 @@ fun Ludo2DBoard(
             )
             drawRoundRect(
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF2B4982), Color(0xFF182B52), Color(0xFF0C1730)),
+                    colors = listOf(Color(0xFF355B9E), Color(0xFF1B3261), Color(0xFF091329)),
                     start = Offset(originX - pad, originY - pad),
                     end = Offset(originX + gridSide + pad, originY + gridSide + pad)
                 ),
@@ -357,11 +357,25 @@ fun Ludo2DBoard(
                 cornerRadius = CornerRadius(cell * 0.76f, cell * 0.76f)
             )
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.22f),
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        Color.White.copy(alpha = 0.03f),
+                        Color.Transparent
+                    ),
+                    start = Offset(originX - pad, originY - pad),
+                    end = Offset(originX + gridSide * 0.65f, originY + gridSide * 0.65f)
+                ),
+                topLeft = Offset(originX - pad, originY - pad),
+                size = Size(gridSide + pad * 2f, gridSide + pad * 2f),
+                cornerRadius = CornerRadius(cell * 0.76f, cell * 0.76f)
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.24f),
                 topLeft = Offset(originX - pad, originY - pad),
                 size = Size(gridSide + pad * 2f, gridSide + pad * 2f),
                 cornerRadius = CornerRadius(cell * 0.76f, cell * 0.76f),
-                style = Stroke(width = cell * 0.04f)
+                style = Stroke(width = cell * 0.042f)
             )
             drawRoundRect(
                 brush = goldBezelBrush,
@@ -492,13 +506,21 @@ fun Ludo2DBoard(
                 }
             }
 
-            // 3. 4 Colored Home Columns (Raised Beveled Player Tiles)
+            // 3. 4 Colored Home Columns (Raised Beveled Player Tiles + Subtle Homeward Chevrons)
             LudoBoardGeometry.HOME_COLUMNS.forEach { (color, coords) ->
                 val spec = studioColorFor(color)
+                val homeRot = when (color) {
+                    PlayerColor.RED -> 0f
+                    PlayerColor.GREEN -> 90f
+                    PlayerColor.YELLOW -> 180f
+                    PlayerColor.BLUE -> 270f
+                }
                 coords.forEach { coord ->
                     val tx = originX + (coord.col + 0.04f) * cell
                     val ty = originY + (coord.row + 0.04f) * cell
                     val tw = cell * 0.92f
+                    val cx = originX + (coord.col + 0.5f) * cell
+                    val cy = originY + (coord.row + 0.5f) * cell
                     val cr = CornerRadius(cell * 0.13f, cell * 0.13f)
 
                     drawRoundRect(
@@ -531,6 +553,22 @@ fun Ludo2DBoard(
                         strokeWidth = cell * 0.028f,
                         cap = StrokeCap.Round
                     )
+                    rotate(degrees = homeRot, pivot = Offset(cx, cy)) {
+                        val chevron = Path().apply {
+                            moveTo(cx - cell * 0.09f, cy - cell * 0.14f)
+                            lineTo(cx + cell * 0.10f, cy)
+                            lineTo(cx - cell * 0.09f, cy + cell * 0.14f)
+                        }
+                        drawPath(
+                            path = chevron,
+                            color = Color.White.copy(alpha = 0.28f),
+                            style = Stroke(
+                                width = cell * 0.062f,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                    }
                 }
             }
 
@@ -565,6 +603,17 @@ fun Ludo2DBoard(
                     size = Size(yardSize, yardSize),
                     cornerRadius = CornerRadius(cell * 0.34f, cell * 0.34f)
                 )
+                // Glossy top-left corner sheen
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+                        start = Offset(x, y),
+                        end = Offset(x + yardSize * 0.55f, y + yardSize * 0.55f)
+                    ),
+                    topLeft = Offset(x, y),
+                    size = Size(yardSize, yardSize),
+                    cornerRadius = CornerRadius(cell * 0.34f, cell * 0.34f)
+                )
                 drawRoundRect(
                     color = if (isCurrentTurn) LudoPalette.GoldAccent else spec.outline,
                     topLeft = Offset(x, y),
@@ -574,7 +623,7 @@ fun Ludo2DBoard(
                 )
                 // Inner bevel rim
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.28f),
+                    color = Color.White.copy(alpha = 0.32f),
                     topLeft = Offset(x + cell * 0.1f, y + cell * 0.1f),
                     size = Size(yardSize - cell * 0.2f, yardSize - cell * 0.2f),
                     cornerRadius = CornerRadius(cell * 0.26f, cell * 0.26f),
@@ -686,34 +735,51 @@ fun Ludo2DBoard(
 
             // Raised Centerpiece Crown Medallion
             drawCircle(
-                color = Color(0xFF050B18).copy(alpha = 0.52f),
-                radius = cell * 0.65f,
-                center = Offset(centerMidX + cell * 0.02f, centerMidY + cell * 0.06f)
+                color = Color(0xFF050B18).copy(alpha = 0.54f),
+                radius = cell * 0.69f,
+                center = Offset(centerMidX + cell * 0.02f, centerMidY + cell * 0.065f)
             )
             drawCircle(
                 brush = goldBezelBrush,
-                radius = cell * 0.63f,
+                radius = cell * 0.67f,
                 center = Offset(centerMidX, centerMidY)
             )
             drawCircle(
                 color = Color(0xFF5E4008),
-                radius = cell * 0.63f,
+                radius = cell * 0.67f,
                 center = Offset(centerMidX, centerMidY),
-                style = Stroke(width = cell * 0.03f)
+                style = Stroke(width = cell * 0.032f)
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF2A4880), Color(0xFF16284B), Color(0xFF0C1730)),
+                    colors = listOf(Color(0xFF345BA3), Color(0xFF172D59), Color(0xFF091329)),
                     center = Offset(centerMidX - cell * 0.14f, centerMidY - cell * 0.18f),
-                    radius = cell * 0.65f
+                    radius = cell * 0.68f
                 ),
-                radius = cell * 0.51f,
+                radius = cell * 0.54f,
                 center = Offset(centerMidX, centerMidY)
             )
+            drawCircle(
+                color = Color(0xFFF4C45E).copy(alpha = 0.42f),
+                radius = cell * 0.46f,
+                center = Offset(centerMidX, centerMidY),
+                style = Stroke(width = cell * 0.02f)
+            )
+            listOf(0.0, 45.0, 90.0, 135.0).forEach { deg ->
+                val rad = deg * PI / 180.0
+                val dx = (cos(rad) * cell * 0.42f).toFloat()
+                val dy = (sin(rad) * cell * 0.42f).toFloat()
+                drawLine(
+                    color = Color(0xFFF4C45E).copy(alpha = 0.18f),
+                    start = Offset(centerMidX - dx, centerMidY - dy),
+                    end = Offset(centerMidX + dx, centerMidY + dy),
+                    strokeWidth = cell * 0.018f
+                )
+            }
             drawCrownEmblem(
                 center = Offset(centerMidX, centerMidY + cell * 0.02f),
-                scale = cell * 2.1f,
-                jewelColor = Color(0xFFD92B3A)
+                scale = cell * 2.22f,
+                jewelColor = Color(0xFFE52D3C)
             )
 
             // 6. Premium 2.5D Glossy Ludo Pawns
@@ -747,6 +813,21 @@ fun Ludo2DBoard(
                     else -> 1f
                 }
                 val shadowOpacity = if (target.isValid) 0.42f - 0.16f * effectiveBounce else 0.42f
+
+                // Golden ground halo beneath every legally movable pawn
+                if (target.isValid) {
+                    drawOval(
+                        color = Color(0xFFF4C45E).copy(alpha = 0.28f),
+                        topLeft = Offset(cx - s * 0.42f, cy + s * 0.15f),
+                        size = Size(s * 0.84f, s * 0.28f)
+                    )
+                    drawOval(
+                        color = Color(0xFFFEF08A).copy(alpha = 0.72f),
+                        topLeft = Offset(cx - s * 0.42f, cy + s * 0.15f),
+                        size = Size(s * 0.84f, s * 0.28f),
+                        style = Stroke(width = s * 0.026f)
+                    )
+                }
 
                 // Selection aura when selected / gliding
                 if (target.isSelectedOrMoving) {
@@ -1049,7 +1130,9 @@ private fun DrawScope.drawCrownEmblem(
     drawCircle(color = Color(0xFFFEF08A), radius = scale * 0.019f, center = Offset(cx - scale * 0.135f, cy - scale * 0.058f))
     drawCircle(color = Color(0xFFFEF08A), radius = scale * 0.022f, center = Offset(cx, cy - scale * 0.112f))
     drawCircle(color = Color(0xFFFEF08A), radius = scale * 0.019f, center = Offset(cx + scale * 0.135f, cy - scale * 0.058f))
-    drawCircle(color = jewelColor, radius = scale * 0.019f, center = Offset(cx, cy + scale * 0.02f))
+    drawCircle(color = jewelColor, radius = scale * 0.02f, center = Offset(cx, cy + scale * 0.022f))
+    drawCircle(color = Color(0xFF2178E6), radius = scale * 0.014f, center = Offset(cx - scale * 0.055f, cy + scale * 0.032f))
+    drawCircle(color = Color(0xFF14B877), radius = scale * 0.014f, center = Offset(cx + scale * 0.055f, cy + scale * 0.032f))
 }
 
 private fun DrawScope.drawRotatingGoldenCrown(

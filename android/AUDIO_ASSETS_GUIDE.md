@@ -15,6 +15,7 @@ All audio in **LUDO MASTER PRO** works 100% offline. Built-in **Classic**, **Mod
 | Token Enter Board | `sfx_token_enter.wav` | — | — |
 | Token Capture Sound | `sfx_token_capture.wav` | `sfx_token_capture_modern.wav` | `sfx_token_capture_premium.wav` |
 | Safe Zone Sound | `sfx_safe_zone.wav` | `sfx_safe_zone_modern.wav` | `sfx_safe_zone_premium.wav` |
+| Station Entry Sound | `sfx_station_entry.wav` | `sfx_station_entry_modern.wav` | `sfx_station_entry_premium.wav` |
 | Player Turn Sound | `sfx_turn_notify.wav` | `sfx_turn_notify_modern.wav` | `sfx_turn_notify_premium.wav` |
 | Victory Sound | `sfx_win_celebration.wav` | `sfx_win_celebration_modern.wav` | `sfx_win_celebration_premium.wav` |
 | Lose Sound | `sfx_lose_game.wav` | — | — |

@@ -48,9 +48,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ludomaster.pro.domain.GameState
 import com.ludomaster.pro.domain.UserProfile
+import com.ludomaster.pro.ui.components.PlayerAvatarBadge
 import com.ludomaster.pro.ui.theme.LudoPalette
 
 @Composable
@@ -100,14 +102,19 @@ fun HomeScreen(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AvatarBadge(avatarId = profile.avatarId, sizeDp = 40)
+                    AvatarBadge(
+                        avatarId = profile.avatarId,
+                        sizeDp = 44,
+                        customAvatarPath = profile.customAvatarPath
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = profile.name,
                             style = MaterialTheme.typography.titleMedium,
                             color = LudoPalette.TextPrimary,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Level ${profile.level}",
@@ -286,32 +293,18 @@ fun HomeScreen(
 }
 
 @Composable
-fun AvatarBadge(avatarId: Int, sizeDp: Int) {
-    val palette = listOf(
-        LudoPalette.GoldAccent,
-        LudoPalette.SkyAccent,
-        LudoPalette.EmeraldPrimary,
-        LudoPalette.RoseAccent,
-        Color(0xFFF97316),
-        LudoPalette.VioletAccent,
-        Color(0xFF06B6D4),
-        LudoPalette.Blue
+fun AvatarBadge(
+    avatarId: Int,
+    sizeDp: Int,
+    customAvatarPath: String? = null,
+    borderColor: Color = LudoPalette.GoldAccent.copy(alpha = 0.78f)
+) {
+    PlayerAvatarBadge(
+        avatarId = avatarId,
+        sizeDp = sizeDp,
+        customAvatarPath = customAvatarPath,
+        borderColor = borderColor
     )
-    val bg = palette[kotlin.math.abs(avatarId) % palette.size]
-    Box(
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .clip(CircleShape)
-            .background(bg),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.Person,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size((sizeDp * 0.58f).dp)
-        )
-    }
 }
 
 @Composable

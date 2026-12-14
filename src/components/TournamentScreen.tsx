@@ -27,11 +27,12 @@ export const TournamentScreen: React.FC<TournamentScreenProps> = ({
 }) => {
   const semi1Done = Boolean(bracket.semi1.winnerName);
   const semi2Done = Boolean(bracket.semi2.winnerName);
+  const semi1WonByHuman =
+    bracket.semi1.winnerSide === 'A' ||
+    (!bracket.semi1.winnerSide &&
+      bracket.semi1.winnerName === bracket.semi1.playerA.name);
   const canPlayFinal =
-    semi1Done &&
-    semi2Done &&
-    bracket.semi1.winnerName === bracket.semi1.playerA.name &&
-    !bracket.championName;
+    semi1Done && semi2Done && semi1WonByHuman && !bracket.championName;
 
   return (
     <main className="min-h-dvh w-full luxury-navy-bg text-white flex flex-col items-center justify-center px-4 py-8 sm:px-8">
@@ -121,23 +122,35 @@ export const TournamentScreen: React.FC<TournamentScreenProps> = ({
             </div>
 
             <div className="flex flex-col gap-2">
-              {[bracket.semi1.playerA, bracket.semi1.playerB].map((p) => (
-                <div
-                  key={p.name}
-                  className={`rounded-xl px-3 py-2 flex items-center justify-between border ${
-                    bracket.semi1.winnerName === p.name
-                      ? 'bg-[#20B981]/20 border-[#20B981]/60'
-                      : 'bg-[#101C36]/85 border-white/10'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <PlayerAvatar avatarId={p.avatarId} size="sm" />
-                    <span className="text-sm font-semibold text-white truncate">
-                      {p.name}
-                    </span>
+              {[
+                { p: bracket.semi1.playerA, side: 'A' as const },
+                { p: bracket.semi1.playerB, side: 'B' as const },
+              ].map(({ p, side }) => {
+                const isWinner = bracket.semi1.winnerSide
+                  ? bracket.semi1.winnerSide === side
+                  : bracket.semi1.winnerName === p.name;
+                return (
+                  <div
+                    key={`${side}_${p.playerId ?? p.name}`}
+                    className={`rounded-xl px-3 py-2 flex items-center justify-between border ${
+                      isWinner
+                        ? 'bg-[#20B981]/20 border-[#20B981]/60'
+                        : 'bg-[#101C36]/85 border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PlayerAvatar
+                        avatarId={p.avatarId}
+                        customAvatarUrl={p.customAvatarPath}
+                        size="sm"
+                      />
+                      <span className="text-sm font-semibold text-white truncate">
+                        {p.name}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {!semi1Done && (
@@ -166,23 +179,35 @@ export const TournamentScreen: React.FC<TournamentScreenProps> = ({
             </div>
 
             <div className="flex flex-col gap-2">
-              {[bracket.semi2.playerA, bracket.semi2.playerB].map((p) => (
-                <div
-                  key={p.name}
-                  className={`rounded-xl px-3 py-2 flex items-center justify-between border ${
-                    bracket.semi2.winnerName === p.name
-                      ? 'bg-[#F4C45E]/20 border-[#F4C45E]/60'
-                      : 'bg-[#101C36]/85 border-white/10'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <PlayerAvatar avatarId={p.avatarId} size="sm" />
-                    <span className="text-sm font-semibold text-white truncate">
-                      {p.name}
-                    </span>
+              {[
+                { p: bracket.semi2.playerA, side: 'A' as const },
+                { p: bracket.semi2.playerB, side: 'B' as const },
+              ].map(({ p, side }) => {
+                const isWinner = bracket.semi2.winnerSide
+                  ? bracket.semi2.winnerSide === side
+                  : bracket.semi2.winnerName === p.name;
+                return (
+                  <div
+                    key={`${side}_${p.playerId ?? p.name}`}
+                    className={`rounded-xl px-3 py-2 flex items-center justify-between border ${
+                      isWinner
+                        ? 'bg-[#F4C45E]/20 border-[#F4C45E]/60'
+                        : 'bg-[#101C36]/85 border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PlayerAvatar
+                        avatarId={p.avatarId}
+                        customAvatarUrl={p.customAvatarPath}
+                        size="sm"
+                      />
+                      <span className="text-sm font-semibold text-white truncate">
+                        {p.name}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {!semi2Done && (
@@ -213,21 +238,33 @@ export const TournamentScreen: React.FC<TournamentScreenProps> = ({
 
           {bracket.finalMatch ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[bracket.finalMatch.playerA, bracket.finalMatch.playerB].map((p) => (
-                <div
-                  key={p.name}
-                  className={`rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 border ${
-                    bracket.championName === p.name
-                      ? 'bg-[#F4C45E]/20 border-[#F4C45E]'
-                      : 'bg-[#101C36]/85 border-white/15'
-                  }`}
-                >
-                  <PlayerAvatar avatarId={p.avatarId} size="sm" />
-                  <span className="text-sm font-bold text-white truncate">
-                    {p.name}
-                  </span>
-                </div>
-              ))}
+              {[
+                { p: bracket.finalMatch.playerA, side: 'A' as const },
+                { p: bracket.finalMatch.playerB, side: 'B' as const },
+              ].map(({ p, side }) => {
+                const isChamp = bracket.championSide
+                  ? bracket.championSide === side
+                  : bracket.championName === p.name;
+                return (
+                  <div
+                    key={`${side}_${p.playerId ?? p.name}`}
+                    className={`rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 border ${
+                      isChamp
+                        ? 'bg-[#F4C45E]/20 border-[#F4C45E]'
+                        : 'bg-[#101C36]/85 border-white/15'
+                    }`}
+                  >
+                    <PlayerAvatar
+                      avatarId={p.avatarId}
+                      customAvatarUrl={p.customAvatarPath}
+                      size="sm"
+                    />
+                    <span className="text-sm font-bold text-white truncate">
+                      {p.name}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <p className="text-xs text-slate-300">
@@ -246,7 +283,7 @@ export const TournamentScreen: React.FC<TournamentScreenProps> = ({
             </button>
           )}
 
-          {semi1Done && bracket.semi1.winnerName !== bracket.semi1.playerA.name && (
+          {semi1Done && !semi1WonByHuman && (
             <div className="rounded-xl bg-[#E74750]/20 border border-[#E74750]/45 p-3 flex items-center justify-between gap-3">
               <span className="text-xs text-white/90">
                 Eliminated in Semifinal 1. Start a New Cup to try again!

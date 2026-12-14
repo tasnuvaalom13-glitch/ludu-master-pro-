@@ -62,6 +62,7 @@ fun LudoMasterApp(vm: LudoViewModel = viewModel()) {
 
     val settings by vm.settings.collectAsState()
     val profile by vm.profile.collectAsState()
+    val seatProfiles by vm.seatProfiles.collectAsState()
     val savedMatch by vm.savedMatch.collectAsState()
     val tournamentBracket by vm.tournamentBracket.collectAsState()
     val selectedMode by vm.selectedMode.collectAsState()
@@ -212,12 +213,19 @@ fun LudoMasterApp(vm: LudoViewModel = viewModel()) {
         composable("duo_mode") {
             DuoModeScreen(
                 userProfile = profile,
+                seatProfiles = seatProfiles,
                 difficulty = selectedDifficulty,
                 selectedDiceMode = selectedDiceMode,
                 onSelectDifficulty = { vm.selectDifficulty(it) },
                 onSelectDiceMode = { vm.selectDiceMode(it) },
-                onStartDuo = { subMode, p1Name, p2Name, diff ->
-                    vm.startDuoMatch(subMode, p1Name, p2Name, diff)
+                onSaveSeatProfile = { color, name, avatarId, customPath ->
+                    vm.updateSeatProfile(color, name, avatarId, customPath)
+                },
+                onRestoreDefaultSeat = { color -> vm.restoreDefaultSeatProfile(color) },
+                onImportGalleryUri = { slotKey, uri -> vm.importGalleryAvatar(slotKey, uri) },
+                onDeleteTempFile = { path -> vm.deleteTempAvatarFile(path) },
+                onStartDuo = { subMode, p1, p2, diff ->
+                    vm.startDuoMatch(subMode, p1, p2, diff)
                     navController.navigate("game_board") {
                         popUpTo("home")
                     }
@@ -237,6 +245,12 @@ fun LudoMasterApp(vm: LudoViewModel = viewModel()) {
                 selectedDiceMode = selectedDiceMode,
                 onSelectPlayerCount = { vm.selectPlayerCount(it) },
                 onUpdatePlayer = { idx, name, isBot -> vm.updatePlayer(idx, name, isBot) },
+                onSaveSeatProfile = { color, name, avatarId, customPath ->
+                    vm.updateSeatProfile(color, name, avatarId, customPath)
+                },
+                onRestoreDefaultSeat = { color -> vm.restoreDefaultSeatProfile(color) },
+                onImportGalleryUri = { slotKey, uri -> vm.importGalleryAvatar(slotKey, uri) },
+                onDeleteTempFile = { path -> vm.deleteTempAvatarFile(path) },
                 onSelectDiceMode = { vm.selectDiceMode(it) },
                 onStartMatch = {
                     vm.startNewMatch()
@@ -254,10 +268,17 @@ fun LudoMasterApp(vm: LudoViewModel = viewModel()) {
         composable("team_mode") {
             TeamModeScreen(
                 userProfile = profile,
+                seatProfiles = seatProfiles,
                 difficulty = selectedDifficulty,
                 selectedDiceMode = selectedDiceMode,
                 onSelectDifficulty = { vm.selectDifficulty(it) },
                 onSelectDiceMode = { vm.selectDiceMode(it) },
+                onSaveSeatProfile = { color, name, avatarId, customPath ->
+                    vm.updateSeatProfile(color, name, avatarId, customPath)
+                },
+                onRestoreDefaultSeat = { color -> vm.restoreDefaultSeatProfile(color) },
+                onImportGalleryUri = { slotKey, uri -> vm.importGalleryAvatar(slotKey, uri) },
+                onDeleteTempFile = { path -> vm.deleteTempAvatarFile(path) },
                 onStartTeamMatch = { teamControlMode, teamPlayers, diff ->
                     vm.startTeamMatch(teamControlMode, teamPlayers, diff)
                     navController.navigate("game_board") {
@@ -314,10 +335,14 @@ fun LudoMasterApp(vm: LudoViewModel = viewModel()) {
         composable("profile") {
             ProfileScreen(
                 profile = profile,
-                onSaveProfile = { name, avatarId ->
+                seatProfiles = seatProfiles,
+                onSaveSeatProfile = { color, name, avatarId, customPath ->
                     vm.playButtonClick()
-                    vm.updateProfile(name, avatarId)
+                    vm.updateSeatProfile(color, name, avatarId, customPath)
                 },
+                onRestoreDefaultSeat = { color -> vm.restoreDefaultSeatProfile(color) },
+                onImportGalleryUri = { slotKey, uri -> vm.importGalleryAvatar(slotKey, uri) },
+                onDeleteTempFile = { path -> vm.deleteTempAvatarFile(path) },
                 onBack = {
                     vm.playButtonClick()
                     navController.popBackStack()

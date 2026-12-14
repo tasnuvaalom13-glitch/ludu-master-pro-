@@ -53,6 +53,17 @@ export interface PlayerConfig {
   name: string;
   isComputer: boolean;
   avatarId?: number;
+  customAvatarPath?: string | null;
+  playerId?: string;
+}
+
+export interface SeatProfile {
+  color: PlayerColor;
+  playerId: string;
+  name: string;
+  avatarId: number;
+  customAvatarPath: string | null;
+  isCustom: boolean;
 }
 
 export interface PlayerStats {
@@ -69,6 +80,7 @@ export type SoundCategoryId =
   | 'tokenMove'
   | 'tokenCapture'
   | 'safeZone'
+  | 'stationEntry'
   | 'turnNotify'
   | 'victory'
   | 'backgroundMusic';
@@ -85,6 +97,7 @@ export interface CategorySoundConfig {
 export interface UserProfile {
   name: string;
   avatarId: number;
+  customAvatarPath?: string | null;
   coins: number;
   xp: number;
   matchesPlayed: number;
@@ -93,12 +106,21 @@ export interface UserProfile {
   totalCaptures: number;
 }
 
+export interface TournamentParticipant {
+  name: string;
+  isComputer: boolean;
+  avatarId: number;
+  customAvatarPath?: string | null;
+  playerId?: string;
+}
+
 export interface TournamentMatchInfo {
   matchId: string;
   stage: 'SEMI_1' | 'SEMI_2' | 'FINAL';
-  playerA: { name: string; isComputer: boolean; avatarId: number };
-  playerB: { name: string; isComputer: boolean; avatarId: number };
+  playerA: TournamentParticipant;
+  playerB: TournamentParticipant;
   winnerName: string | null;
+  winnerSide?: 'A' | 'B' | null;
 }
 
 export interface TournamentBracket {
@@ -108,6 +130,7 @@ export interface TournamentBracket {
   semi2: TournamentMatchInfo;
   finalMatch: TournamentMatchInfo | null;
   championName: string | null;
+  championSide?: 'A' | 'B' | null;
   rewardClaimed: boolean;
 }
 
@@ -157,6 +180,7 @@ export interface GameState {
   lastEventMessage: string;
   winnerColor: PlayerColor | null;
   finishedOrder: PlayerColor[];
+  tokenStationZones?: Record<string, PlayerColor | null>;
   updatedAt: number;
 }
 
@@ -169,4 +193,5 @@ export interface MoveOutcome {
   extraTurn: boolean;
   matchFinished: boolean;
   lucky7Triggered: boolean;
+  enteredOpponentStationZone: PlayerColor | null;
 }

@@ -1,5 +1,6 @@
 package com.ludomaster.pro.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
@@ -52,19 +54,31 @@ import androidx.compose.ui.unit.sp
 import com.ludomaster.pro.domain.AiDifficulty
 import com.ludomaster.pro.domain.DiceMode
 import com.ludomaster.pro.domain.LudoEngine
+import com.ludomaster.pro.domain.MAX_PLAYER_NAME_LENGTH
 import com.ludomaster.pro.domain.PlayerColor
 import com.ludomaster.pro.domain.PlayerConfig
+import com.ludomaster.pro.domain.SeatProfile
 import com.ludomaster.pro.domain.TeamControlMode
 import com.ludomaster.pro.domain.UserProfile
+import com.ludomaster.pro.domain.defaultSeatAvatarId
+import com.ludomaster.pro.domain.defaultSeatName
+import com.ludomaster.pro.domain.hasDuplicatePlayerName
+import com.ludomaster.pro.domain.limitDraftPlayerName
+import com.ludomaster.pro.ui.components.EditPlayerProfileDialog
 import com.ludomaster.pro.ui.theme.LudoPalette
 
 @Composable
 fun TeamModeScreen(
     userProfile: UserProfile,
+    seatProfiles: Map<PlayerColor, SeatProfile>,
     difficulty: AiDifficulty,
     selectedDiceMode: DiceMode,
     onSelectDifficulty: (AiDifficulty) -> Unit,
     onSelectDiceMode: (DiceMode) -> Unit,
+    onSaveSeatProfile: (color: PlayerColor, name: String, avatarId: Int, customAvatarPath: String?) -> Unit,
+    onRestoreDefaultSeat: (PlayerColor) -> Unit,
+    onImportGalleryUri: suspend (slotKey: String, uri: Uri) -> Result<String>,
+    onDeleteTempFile: (String?) -> Unit,
     onStartTeamMatch: (
         teamControlMode: TeamControlMode,
         players: List<PlayerConfig>,
@@ -73,7 +87,8 @@ fun TeamModeScreen(
     onBack: () -> Unit
 ) {
     var teamControlMode by remember { mutableStateOf(TeamControlMode.UNLOCK_PARTNER) }
-    var players by remember { mutableStateOf(LudoEngine.buildDefaultTeamPlayers(userProfile)) }
+    var players by remember { mutableStateOf(LudoEngine.buildDefaultTeamPlayers(userProfile, seatProfiles)) }
+    var editingSeatIdx by remember { mutableStateOf<Int?>(null) }
     val hasCpu = players.any { it.isComputer }
 
     fun applyPreset(preset: String) {
@@ -197,48 +212,88 @@ fun TeamModeScreen(
                     seatIndices.forEach { seatIdx ->
                         val seat = players[seatIdx]
                         val dotColor = LudoPalette.colorFor(seat.color)
+                        val otherNames = players.filterIndexed { i, _ -> i != seatIdx }.map { it.name }
+                        val isDup = hasDuplicatePlayerName(seat.name, otherNames)
+
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { editingSeatIdx = seatIdx }
+                                ) {
+                                    AvatarBadge(
+                                        avatarId = seat.avatarId,
+                                        sizeDp = 34,
+                                        customAvatarPath = seat.customAvatarPath,
+                                        borderColor = dotColor
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Box(
                                         modifier = Modifier
-                                            .size(12.dp)
+                                            .size(10.dp)
                                             .clip(CircleShape)
                                             .background(dotColor)
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         seat.color.name.lowercase().replaceFirstChar { it.uppercase() },
                                         color = LudoPalette.TextPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                FilterChip(
-                                    selected = seat.isComputer,
-                                    onClick = {
-                                        players = players.mapIndexed { i, p ->
-                                            if (i == seatIdx) p.copy(isComputer = !p.isComputer) else p
-                                        }
-                                    },
-                                    label = { Text(if (seat.isComputer) "CPU" else "Human") }
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { editingSeatIdx = seatIdx }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = "Edit Player Avatar",
+                                            tint = LudoPalette.GoldAccent,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                    FilterChip(
+                                        selected = seat.isComputer,
+                                        onClick = {
+                                            players = players.mapIndexed { i, p ->
+                                                if (i == seatIdx) p.copy(isComputer = !p.isComputer) else p
+                                            }
+                                        },
+                                        label = { Text(if (seat.isComputer) "CPU" else "Human") }
+                                    )
+                                }
                             }
 
                             OutlinedTextField(
                                 value = seat.name,
                                 onValueChange = { nextName ->
                                     players = players.mapIndexed { i, p ->
-                                        if (i == seatIdx) p.copy(name = nextName.take(16)) else p
+                                        if (i == seatIdx) p.copy(name = limitDraftPlayerName(nextName)) else p
                                     }
                                 },
                                 label = { Text("Player ${seatIdx + 1}") },
+                                trailingIcon = {
+                                    Text(
+                                        text = "${seat.name.length}/$MAX_PLAYER_NAME_LENGTH",
+                                        fontSize = 11.sp,
+                                        color = LudoPalette.TextMuted,
+                                        modifier = Modifier.padding(end = 8.dp)
+                                    )
+                                },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            if (isDup) {
+                                Text(
+                                    text = "Duplicate name — team & corner badges stay distinct",
+                                    fontSize = 11.sp,
+                                    color = LudoPalette.GoldAccent
+                                )
+                            }
                         }
                     }
                 }
@@ -290,6 +345,43 @@ fun TeamModeScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Text("Start 2v2 Team Match", style = MaterialTheme.typography.titleMedium)
         }
+    }
+
+    val editIdx = editingSeatIdx
+    if (editIdx != null && editIdx in players.indices) {
+        val target = players[editIdx]
+        val otherNames = players.filterIndexed { i, _ -> i != editIdx }.map { it.name }
+        EditPlayerProfileDialog(
+            playerColor = target.color,
+            slotLabel = "Team ${LudoEngine.getTeamId(target.color)} · ${target.color.displayName}",
+            initialName = target.name,
+            initialAvatarId = target.avatarId,
+            initialCustomAvatarPath = target.customAvatarPath,
+            otherPlayerNames = otherNames,
+            onImportGalleryUri = onImportGalleryUri,
+            onDeleteTempFile = onDeleteTempFile,
+            onSave = { newName, newAvatarId, newCustomPath ->
+                players = players.mapIndexed { i, p ->
+                    if (i == editIdx) p.copy(
+                        name = newName,
+                        avatarId = newAvatarId,
+                        customAvatarPath = newCustomPath
+                    ) else p
+                }
+                onSaveSeatProfile(target.color, newName, newAvatarId, newCustomPath)
+            },
+            onRestoreDefault = {
+                onRestoreDefaultSeat(target.color)
+                players = players.mapIndexed { i, p ->
+                    if (i == editIdx) p.copy(
+                        name = defaultSeatName(target.color),
+                        avatarId = defaultSeatAvatarId(target.color),
+                        customAvatarPath = null
+                    ) else p
+                }
+            },
+            onDismiss = { editingSeatIdx = null }
+        )
     }
 }
 

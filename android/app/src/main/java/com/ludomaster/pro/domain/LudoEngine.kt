@@ -40,7 +40,8 @@ object LudoEngine {
     fun buildDefaultPlayers(
         playerCount: Int,
         mode: GameMode,
-        profile: UserProfile? = null
+        profile: UserProfile? = null,
+        seatProfiles: Map<PlayerColor, SeatProfile>? = null
     ): List<PlayerConfig> {
         val activeColors = when (playerCount) {
             2 -> listOf(PlayerColor.RED, PlayerColor.YELLOW)
@@ -53,20 +54,36 @@ object LudoEngine {
             mode == GameMode.TOURNAMENT
 
         val customProfileName = profile?.name?.trim()
+            ?.take(MAX_PLAYER_NAME_LENGTH)
             ?.takeIf { it.isNotEmpty() && it != "Champion" && it != "Player 1" }
 
         return activeColors.mapIndexed { index, color ->
             val isBot = aiOpponentMode && index > 0
-            val pName = if (index == 0 && !isBot && customProfileName != null) {
-                customProfileName
-            } else {
-                "Player ${index + 1}"
+            val savedSeat = seatProfiles?.get(color)
+            val useSavedSeat = savedSeat != null && (savedSeat.isCustom || (!isBot && index == 0))
+            val pName = when {
+                useSavedSeat && savedSeat != null -> sanitizePlayerName(savedSeat.name, "Player ${index + 1}")
+                index == 0 && !isBot && customProfileName != null -> customProfileName
+                else -> "Player ${index + 1}"
+            }
+            val resolvedAvatarId = when {
+                useSavedSeat && savedSeat != null -> savedSeat.avatarId
+                index == 0 && !isBot && profile != null -> profile.avatarId
+                isBot -> 9 // Mecha Bot avatar by default for CPU unless customized
+                else -> defaultSeatAvatarId(color)
+            }
+            val resolvedCustomPath = when {
+                useSavedSeat && savedSeat != null -> savedSeat.customAvatarPath
+                index == 0 && !isBot && profile != null -> profile.customAvatarPath
+                else -> null
             }
             PlayerConfig(
                 color = color,
                 name = pName,
                 isComputer = isBot,
-                avatarId = if (index == 0 && !isBot && profile != null) profile.avatarId else (index + 2) % 8
+                avatarId = resolvedAvatarId,
+                customAvatarPath = resolvedCustomPath,
+                playerId = savedSeat?.playerId ?: "player_${color.name.lowercase()}"
             )
         }
     }
@@ -114,14 +131,46 @@ object LudoEngine {
         }
     }
 
-    fun buildDefaultTeamPlayers(profile: UserProfile? = null): List<PlayerConfig> {
+    fun buildDefaultTeamPlayers(
+        profile: UserProfile? = null,
+        seatProfiles: Map<PlayerColor, SeatProfile>? = null
+    ): List<PlayerConfig> {
         val customProfileName = profile?.name?.trim()
+            ?.take(MAX_PLAYER_NAME_LENGTH)
             ?.takeIf { it.isNotEmpty() && it != "Champion" && it != "Player 1" }
+
+        fun buildSeat(color: PlayerColor, fallbackName: String, fallbackAvatar: Int): PlayerConfig {
+            val saved = seatProfiles?.get(color)
+            val resolvedName = when {
+                saved != null && saved.isCustom -> sanitizePlayerName(saved.name, fallbackName)
+                color == PlayerColor.RED && customProfileName != null -> customProfileName
+                else -> fallbackName
+            }
+            val resolvedAvatar = when {
+                saved != null && (saved.isCustom || color == PlayerColor.RED) -> saved.avatarId
+                color == PlayerColor.RED && profile != null -> profile.avatarId
+                else -> fallbackAvatar
+            }
+            val resolvedPhoto = when {
+                saved != null && (saved.isCustom || color == PlayerColor.RED) -> saved.customAvatarPath
+                color == PlayerColor.RED && profile != null -> profile.customAvatarPath
+                else -> null
+            }
+            return PlayerConfig(
+                color = color,
+                name = resolvedName,
+                isComputer = false,
+                avatarId = resolvedAvatar,
+                customAvatarPath = resolvedPhoto,
+                playerId = saved?.playerId ?: "player_${color.name.lowercase()}"
+            )
+        }
+
         return listOf(
-            PlayerConfig(PlayerColor.RED, customProfileName ?: "Player 1", false, profile?.avatarId ?: 0),
-            PlayerConfig(PlayerColor.GREEN, "Opponent 1", false, 2),
-            PlayerConfig(PlayerColor.YELLOW, "Partner 1", false, 4),
-            PlayerConfig(PlayerColor.BLUE, "Opponent 2", false, 6)
+            buildSeat(PlayerColor.RED, "Player 1", 0),
+            buildSeat(PlayerColor.GREEN, "Opponent 1", 2),
+            buildSeat(PlayerColor.YELLOW, "Partner 1", 4),
+            buildSeat(PlayerColor.BLUE, "Opponent 2", 6)
         )
     }
 
@@ -141,14 +190,18 @@ object LudoEngine {
         val stats = PlayerColor.entries.associateWith { PlayerStats() }
         val zeroMap = PlayerColor.entries.associateWith { 0 }
 
+        val cleanedPlayers = players.map { p ->
+            p.copy(name = sanitizePlayerName(p.name, defaultSeatName(p.color)))
+        }
+
         val randomizedPlayers = if (mode == GameMode.TEAM_2V2) {
             val clockwise = listOf(PlayerColor.RED, PlayerColor.GREEN, PlayerColor.YELLOW, PlayerColor.BLUE)
-                .mapNotNull { c -> players.firstOrNull { it.color == c } }
-                .ifEmpty { players }
+                .mapNotNull { c -> cleanedPlayers.firstOrNull { it.color == c } }
+                .ifEmpty { cleanedPlayers }
             val startOffset = if (clockwise.isNotEmpty()) secureRng.nextInt(clockwise.size) else 0
             clockwise.drop(startOffset) + clockwise.take(startOffset)
         } else {
-            players.toMutableList().also { list ->
+            cleanedPlayers.toMutableList().also { list ->
                 for (i in list.size - 1 downTo 1) {
                     val j = secureRng.nextInt(i + 1)
                     val tmp = list[i]
@@ -172,26 +225,64 @@ object LudoEngine {
             diceMode = diceMode,
             winningTeam = null,
             currentTurnIndex = 0,
-            lastEventMessage = "${randomizedPlayers.first().name} rolls first"
+            lastEventMessage = "${randomizedPlayers.first().name} rolls first",
+            tokenStationZones = deriveTokenStationZones(tokens)
         )
+    }
+
+    fun deriveTokenStationZones(tokens: Map<PlayerColor, List<TokenState>>): Map<String, PlayerColor?> {
+        val map = mutableMapOf<String, PlayerColor?>()
+        for (color in PlayerColor.entries) {
+            tokens[color]?.forEach { tok ->
+                map[tok.id] = LudoBoardGeometry.getTokenStationZone(tok.color, tok.progress)
+            }
+        }
+        return map
+    }
+
+    fun detectStationZoneStep(
+        tokenColor: PlayerColor,
+        oldProgress: Int,
+        newProgress: Int,
+        previousZone: PlayerColor?
+    ): Pair<Int?, PlayerColor?> {
+        if (oldProgress < 0) {
+            // Deploying from yard places token on its own start cell (own zone), never an opponent zone
+            return null to null
+        }
+        var runningZone = previousZone ?: LudoBoardGeometry.getTokenStationZone(tokenColor, oldProgress)
+        var entryStep: Int? = null
+        var enteredZone: PlayerColor? = null
+        for (step in (oldProgress + 1)..newProgress) {
+            val stepZone = LudoBoardGeometry.getTokenStationZone(tokenColor, step)
+            if (stepZone != runningZone) {
+                if (stepZone != null && stepZone != tokenColor && enteredZone == null) {
+                    entryStep = step
+                    enteredZone = stepZone
+                }
+                runningZone = stepZone
+            }
+        }
+        return entryStep to enteredZone
     }
 
     fun createTournamentBracket(profile: UserProfile, difficulty: AiDifficulty): TournamentBracket {
         val ts = System.currentTimeMillis()
+        val pName = sanitizePlayerName(profile.name, "Player 1")
         return TournamentBracket(
             id = "tour_$ts",
             difficulty = difficulty,
             semi1 = TournamentMatchInfo(
                 matchId = "semi1_$ts",
                 stage = "SEMI_1",
-                playerA = TournamentParticipant(profile.name, false, profile.avatarId),
-                playerB = TournamentParticipant("Bot Sapphire", true, 3)
+                playerA = TournamentParticipant(pName, false, profile.avatarId, profile.customAvatarPath, "player_red"),
+                playerB = TournamentParticipant("Bot Sapphire", true, 9, null, "bot_sapphire")
             ),
             semi2 = TournamentMatchInfo(
                 matchId = "semi2_$ts",
                 stage = "SEMI_2",
-                playerA = TournamentParticipant("Bot Emerald", true, 4),
-                playerB = TournamentParticipant("Bot Royal", true, 5)
+                playerA = TournamentParticipant("Bot Emerald", true, 10, null, "bot_emerald"),
+                playerB = TournamentParticipant("Bot Royal", true, 11, null, "bot_royal")
             )
         )
     }
@@ -401,7 +492,16 @@ object LudoEngine {
         val tokenColor = target.color
         val movingPartnerToken = tokenColor != moverColor
         val deployed = target.progress == -1
-        val newProgress = if (deployed) 0 else target.progress + dice
+        val oldProgress = target.progress
+        val newProgress = if (deployed) 0 else oldProgress + dice
+        val prevZone = state.tokenStationZones[tokenId]
+            ?: LudoBoardGeometry.getTokenStationZone(tokenColor, oldProgress)
+        val (_, enteredOpponentStationZone) = detectStationZoneStep(
+            tokenColor = tokenColor,
+            oldProgress = oldProgress,
+            newProgress = newProgress,
+            previousZone = prevZone
+        )
         targetList[idx] = target.copy(progress = newProgress)
 
         val reachedHome = newProgress == 56
@@ -421,6 +521,16 @@ object LudoEngine {
                     oppList[oppIdx] = oppList[oppIdx].copy(progress = -1)
                     break
                 }
+            }
+        }
+
+        val updatedStationZones = deriveTokenStationZones(mutableTokens).toMutableMap().apply {
+            state.tokenStationZones.forEach { (id, zone) ->
+                if (!containsKey(id)) put(id, zone)
+            }
+            put(tokenId, LudoBoardGeometry.getTokenStationZone(tokenColor, newProgress))
+            if (capturedId != null) {
+                put(capturedId, null)
             }
         }
 
@@ -525,6 +635,7 @@ object LudoEngine {
             winnerColor = winner,
             winningTeam = winningTeam,
             finishedOrder = finishedOrder,
+            tokenStationZones = updatedStationZones,
             updatedAt = System.currentTimeMillis()
         )
 
@@ -536,7 +647,8 @@ object LudoEngine {
             reachedHome = reachedHome,
             extraTurn = extraTurn,
             matchFinished = matchFinished,
-            lucky7Triggered = lucky7Triggered
+            lucky7Triggered = lucky7Triggered,
+            enteredOpponentStationZone = enteredOpponentStationZone
         )
     }
 

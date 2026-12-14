@@ -27,6 +27,8 @@ export interface TokenFinishCelebration {
   color: PlayerColor;
   slotIndex: number;
   ownerName: string;
+  ownerAvatarId?: number;
+  ownerCustomAvatarPath?: string | null;
   moverName: string;
   isPartnerToken: boolean;
   ownerHomeCount: number;
@@ -62,36 +64,36 @@ interface StudioColorSpec {
 
 const STUDIO_PALETTE: Record<PlayerColor, StudioColorSpec> = {
   RED: {
-    highlight: '#FF9AA2',
-    mid: '#D92B3A',
-    deep: '#8F121D',
-    rimBounce: '#F87171',
-    outline: '#560810',
-    softWash: 'rgba(217, 43, 58, 0.16)',
+    highlight: '#FF8590',
+    mid: '#E52D3C',
+    deep: '#96111D',
+    rimBounce: '#FCA5A5',
+    outline: '#590810',
+    softWash: 'rgba(229, 45, 60, 0.17)',
   },
   GREEN: {
-    highlight: '#86EFAC',
-    mid: '#16A36E',
-    deep: '#0A6242',
-    rimBounce: '#34D399',
-    outline: '#053D29',
-    softWash: 'rgba(22, 163, 110, 0.16)',
+    highlight: '#7BF2B7',
+    mid: '#14B877',
+    deep: '#096844',
+    rimBounce: '#6EE7B7',
+    outline: '#043D28',
+    softWash: 'rgba(20, 184, 119, 0.17)',
   },
   YELLOW: {
-    highlight: '#FEF08A',
-    mid: '#ECC034',
-    deep: '#A67508',
-    rimBounce: '#FDE047',
-    outline: '#614104',
-    softWash: 'rgba(236, 192, 52, 0.2)',
+    highlight: '#FFF199',
+    mid: '#F2C230',
+    deep: '#AD7806',
+    rimBounce: '#FDE68A',
+    outline: '#634204',
+    softWash: 'rgba(242, 194, 48, 0.21)',
   },
   BLUE: {
-    highlight: '#93C5FD',
-    mid: '#2574D9',
-    deep: '#14448A',
-    rimBounce: '#60A5FA',
-    outline: '#0B2757',
-    softWash: 'rgba(37, 116, 217, 0.16)',
+    highlight: '#85CAFF',
+    mid: '#2178E6',
+    deep: '#104596',
+    rimBounce: '#93C5FD',
+    outline: '#092758',
+    softWash: 'rgba(33, 120, 230, 0.17)',
   },
 };
 
@@ -189,40 +191,45 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
       <defs>
         {/* Board Housing & Bevel Gradients */}
         <linearGradient id="chassisOuter25D" x1="8%" y1="4%" x2="92%" y2="96%">
-          <stop offset="0%" stopColor="#2B4982" />
-          <stop offset="48%" stopColor="#182B52" />
-          <stop offset="100%" stopColor="#0C1730" />
+          <stop offset="0%" stopColor="#355B9E" />
+          <stop offset="48%" stopColor="#1B3261" />
+          <stop offset="100%" stopColor="#091329" />
+        </linearGradient>
+        <linearGradient id="chassisGloss25D" x1="0%" y1="0%" x2="70%" y2="70%">
+          <stop offset="0%" stopColor="rgba(255,255,255,0.2)" />
+          <stop offset="50%" stopColor="rgba(255,255,255,0.03)" />
+          <stop offset="100%" stopColor="rgba(255,255,255,0)" />
         </linearGradient>
         <linearGradient id="goldBezel25D" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FCE79C" />
-          <stop offset="35%" stopColor="#E6B84C" />
-          <stop offset="70%" stopColor="#C48F22" />
+          <stop offset="0%" stopColor="#FFF2B2" />
+          <stop offset="35%" stopColor="#F4C45E" />
+          <stop offset="70%" stopColor="#C99220" />
           <stop offset="100%" stopColor="#8F6312" />
         </linearGradient>
         <linearGradient id="boardBedGroove25D" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#CBD5E1" />
-          <stop offset="100%" stopColor="#DCE4EE" />
+          <stop offset="0%" stopColor="#CFD8E6" />
+          <stop offset="100%" stopColor="#E5ECF6" />
         </linearGradient>
 
         {/* Tile Surface Gradients */}
         <linearGradient id="tileIvory25D" x1="12%" y1="5%" x2="88%" y2="95%">
           <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="55%" stopColor="#F6F8FC" />
-          <stop offset="100%" stopColor="#E4EBF4" />
+          <stop offset="55%" stopColor="#F7FAFF" />
+          <stop offset="100%" stopColor="#E3EBF5" />
         </linearGradient>
         <linearGradient id="tileStarChampagne25D" x1="10%" y1="5%" x2="90%" y2="95%">
-          <stop offset="0%" stopColor="#FFFDF2" />
-          <stop offset="55%" stopColor="#FAF0CC" />
-          <stop offset="100%" stopColor="#EBDBA5" />
+          <stop offset="0%" stopColor="#FFFDF4" />
+          <stop offset="55%" stopColor="#FBEFC4" />
+          <stop offset="100%" stopColor="#E8D490" />
         </linearGradient>
         <linearGradient id="yardIvoryPlatform25D" x1="10%" y1="5%" x2="90%" y2="95%">
           <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="60%" stopColor="#F8FAFC" />
-          <stop offset="100%" stopColor="#EAEFF6" />
+          <stop offset="58%" stopColor="#F8FAFD" />
+          <stop offset="100%" stopColor="#E8EFF7" />
         </linearGradient>
         <linearGradient id="socketRecess25D" x1="15%" y1="15%" x2="85%" y2="85%">
-          <stop offset="0%" stopColor="#CFD8E5" />
-          <stop offset="45%" stopColor="#EEF2F7" />
+          <stop offset="0%" stopColor="#CBD5E4" />
+          <stop offset="45%" stopColor="#EEF3F9" />
           <stop offset="100%" stopColor="#FFFFFF" />
         </linearGradient>
 
@@ -232,13 +239,13 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
           <stop offset="45%" stopColor="#F4C45E" />
           <stop offset="100%" stopColor="#B88114" />
         </linearGradient>
-        <radialGradient id="medallionWell25D" cx="38%" cy="32%" r="72%">
-          <stop offset="0%" stopColor="#2A4880" />
-          <stop offset="65%" stopColor="#16284B" />
-          <stop offset="100%" stopColor="#0C1730" />
+        <radialGradient id="medallionWell25D" cx="38%" cy="30%" r="74%">
+          <stop offset="0%" stopColor="#345BA3" />
+          <stop offset="60%" stopColor="#172D59" />
+          <stop offset="100%" stopColor="#091329" />
         </radialGradient>
         <linearGradient id="crownGold2D" x1="15%" y1="0%" x2="85%" y2="100%">
-          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="0%" stopColor="#FEF3A6" />
           <stop offset="48%" stopColor="#F4C45E" />
           <stop offset="100%" stopColor="#B88114" />
         </linearGradient>
@@ -304,7 +311,7 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
           fill="#070E1F"
           filter="url(#boardAmbientShadow)"
         />
-        {/* Main Beveled Royal Navy Frame */}
+        {/* Main Beveled Royal Sapphire Frame */}
         <rect
           x="-0.54"
           y="-0.54"
@@ -312,8 +319,18 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
           height="16.08"
           rx="0.76"
           fill="url(#chassisOuter25D)"
-          stroke="rgba(255,255,255,0.22)"
-          strokeWidth="0.04"
+          stroke="rgba(255,255,255,0.26)"
+          strokeWidth="0.045"
+        />
+        {/* Studio Specular Sheen Across Top-Left Frame */}
+        <rect
+          x="-0.54"
+          y="-0.54"
+          width="16.08"
+          height="16.08"
+          rx="0.76"
+          fill="url(#chassisGloss25D)"
+          pointerEvents="none"
         />
         {/* Metallic Brushed Gold Inlay Border */}
         <rect
@@ -324,7 +341,7 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
           rx="0.54"
           fill="none"
           stroke="url(#goldBezel25D)"
-          strokeWidth="0.1"
+          strokeWidth="0.105"
         />
         {/* Inner Recessed Tray Lip */}
         <rect
@@ -333,7 +350,7 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
           width="15.3"
           height="15.3"
           rx="0.38"
-          fill="#0C1730"
+          fill="#091329"
         />
         {/* Board Tile Groove Bed (clean separation between raised cells) */}
         <rect
@@ -361,8 +378,8 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
               y={y + 0.11}
               width={5.88}
               height={5.88}
-              rx={0.34}
-              fill="rgba(9, 16, 34, 0.28)"
+              rx={0.36}
+              fill="rgba(9, 16, 34, 0.3)"
             />
             {/* Main Raised Colored Slab */}
             <rect
@@ -370,10 +387,16 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
               y={y + 0.045}
               width={5.91}
               height={5.91}
-              rx={0.34}
+              rx={0.36}
               fill={`url(#yardSlab${color})`}
               stroke={isTurn ? '#F4C45E' : spec.outline}
-              strokeWidth={isTurn ? 0.12 : 0.055}
+              strokeWidth={isTurn ? 0.13 : 0.055}
+            />
+            {/* Subtle Glossy Corner Reflection */}
+            <path
+              d={`M ${x + 0.4} ${y + 0.1} H ${x + 4.35} Q ${x + 1.8} ${y + 1.3} ${x + 0.1} ${y + 3.8} V ${y + 0.4} Q ${x + 0.1} ${y + 0.1} ${x + 0.4} ${y + 0.1} Z`}
+              fill="rgba(255,255,255,0.14)"
+              pointerEvents="none"
             />
             {/* Top-Left Bevel Specular Highlight + Inner Trim */}
             <rect
@@ -381,10 +404,10 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
               y={y + 0.14}
               width={5.72}
               height={5.72}
-              rx={0.26}
+              rx={0.28}
               fill="none"
-              stroke="rgba(255,255,255,0.28)"
-              strokeWidth={0.04}
+              stroke={isTurn ? 'rgba(254,240,138,0.58)' : 'rgba(255,255,255,0.34)'}
+              strokeWidth={0.042}
             />
             {/* Raised Ivory Token Courtyard Platform */}
             <rect
@@ -392,10 +415,10 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
               y={y + 0.84}
               width={4.32}
               height={4.32}
-              rx={0.52}
+              rx={0.54}
               fill="url(#yardIvoryPlatform25D)"
               stroke={spec.deep}
-              strokeWidth={0.05}
+              strokeWidth={0.052}
               filter="url(#yardPlatformShadow)"
             />
             <rect
@@ -403,10 +426,10 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
               y={y + 0.92}
               width={4.16}
               height={4.16}
-              rx={0.44}
+              rx={0.46}
               fill="none"
-              stroke="rgba(255,255,255,0.85)"
-              strokeWidth={0.035}
+              stroke="rgba(255,255,255,0.9)"
+              strokeWidth={0.036}
             />
 
             {/* 4 Sculpted Concave Token Sockets */}
@@ -582,11 +605,15 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
       })}
 
       {/* 4. Four Colored Home Paths (Raised Beveled Player Tiles) */}
-      {COLOR_ORDER.map((color) =>
-        HOME_COLUMN_COORDS[color].map((coord, idx) => {
+      {COLOR_ORDER.map((color) => {
+        const homeRot =
+          color === 'RED' ? 0 : color === 'GREEN' ? 90 : color === 'YELLOW' ? 180 : 270;
+        return HOME_COLUMN_COORDS[color].map((coord, idx) => {
           const tx = coord.col + 0.04;
           const ty = coord.row + 0.04;
           const tw = 0.92;
+          const cx = coord.col + 0.5;
+          const cy = coord.row + 0.5;
           const spec = STUDIO_PALETTE[color];
           return (
             <g key={`hc-${color}-${idx}`}>
@@ -596,7 +623,7 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
                 width={tw}
                 height={tw}
                 rx={0.13}
-                fill="rgba(15, 23, 42, 0.22)"
+                fill="rgba(15, 23, 42, 0.24)"
               />
               <rect
                 x={tx}
@@ -611,7 +638,7 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
               <path
                 d={`M ${tx + 0.14} ${ty + tw - 0.1} L ${tx + 0.1} ${ty + 0.12} Q ${tx + 0.1} ${ty + 0.08} ${tx + 0.14} ${ty + 0.08} L ${tx + tw - 0.12} ${ty + 0.08}`}
                 fill="none"
-                stroke="rgba(255,255,255,0.36)"
+                stroke="rgba(255,255,255,0.42)"
                 strokeWidth={0.032}
                 strokeLinecap="round"
               />
@@ -622,10 +649,21 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
                 strokeWidth={0.028}
                 strokeLinecap="round"
               />
+              {/* Subtle Homeward Directional Chevron */}
+              <g transform={`translate(${cx}, ${cy}) rotate(${homeRot})`}>
+                <path
+                  d="M -0.09 -0.14 L 0.1 0 L -0.09 0.14"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.28)"
+                  strokeWidth={0.065}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
             </g>
           );
-        })
-      )}
+        });
+      })}
 
       {/* 5. Central 3x3 Four-Color Finishing Area + Layered Gold Crown Medallion */}
       <g>
@@ -635,12 +673,12 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
           width="2.94"
           height="2.94"
           rx="0.08"
-          fill="#0F172A"
+          fill="#091329"
         />
-        <polygon points="6,6 6,9 7.5,7.5" fill="url(#tileColorRED)" stroke="rgba(255,255,255,0.85)" strokeWidth={0.055} strokeLinejoin="round" />
-        <polygon points="6,6 9,6 7.5,7.5" fill="url(#tileColorGREEN)" stroke="rgba(255,255,255,0.85)" strokeWidth={0.055} strokeLinejoin="round" />
-        <polygon points="9,6 9,9 7.5,7.5" fill="url(#tileColorYELLOW)" stroke="rgba(255,255,255,0.85)" strokeWidth={0.055} strokeLinejoin="round" />
-        <polygon points="6,9 9,9 7.5,7.5" fill="url(#tileColorBLUE)" stroke="rgba(255,255,255,0.85)" strokeWidth={0.055} strokeLinejoin="round" />
+        <polygon points="6,6 6,9 7.5,7.5" fill="url(#tileColorRED)" stroke="rgba(255,255,255,0.88)" strokeWidth={0.055} strokeLinejoin="round" />
+        <polygon points="6,6 9,6 7.5,7.5" fill="url(#tileColorGREEN)" stroke="rgba(255,255,255,0.88)" strokeWidth={0.055} strokeLinejoin="round" />
+        <polygon points="9,6 9,9 7.5,7.5" fill="url(#tileColorYELLOW)" stroke="rgba(255,255,255,0.88)" strokeWidth={0.055} strokeLinejoin="round" />
+        <polygon points="6,9 9,9 7.5,7.5" fill="url(#tileColorBLUE)" stroke="rgba(255,255,255,0.88)" strokeWidth={0.055} strokeLinejoin="round" />
 
         {/* Subtle Inner Frame Around Finishing Area */}
         <rect
@@ -650,39 +688,55 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
           height="2.92"
           fill="none"
           stroke="url(#goldBezel25D)"
-          strokeWidth={0.065}
+          strokeWidth={0.072}
         />
 
-        {/* Raised Circular Centerpiece Medallion */}
+        {/* Raised Royal Centerpiece Medallion */}
         <g filter="url(#medallionShadow)">
-          <circle cx={7.5} cy={7.5} r={0.63} fill="url(#goldBezel25D)" stroke="#5E4008" strokeWidth={0.03} />
-          <circle cx={7.5} cy={7.5} r={0.51} fill="url(#medallionWell25D)" stroke="rgba(255,255,255,0.22)" strokeWidth={0.025} />
-          <circle cx={7.5} cy={7.5} r={0.44} fill="none" stroke="rgba(244,196,94,0.32)" strokeWidth={0.018} />
+          <circle cx={7.5} cy={7.5} r={0.68} fill="url(#goldBezel25D)" stroke="#5E4008" strokeWidth={0.032} />
+          <circle cx={7.5} cy={7.5} r={0.55} fill="url(#medallionWell25D)" stroke="rgba(255,255,255,0.28)" strokeWidth={0.025} />
+          <circle cx={7.5} cy={7.5} r={0.47} fill="none" stroke="rgba(244,196,94,0.42)" strokeWidth={0.02} />
+          {/* Delicate 8-point starburst accent lines inside medallion */}
+          {[0, 45, 90, 135].map((deg) => (
+            <line
+              key={deg}
+              x1={7.5 - Math.cos((deg * Math.PI) / 180) * 0.43}
+              y1={7.5 - Math.sin((deg * Math.PI) / 180) * 0.43}
+              x2={7.5 + Math.cos((deg * Math.PI) / 180) * 0.43}
+              y2={7.5 + Math.sin((deg * Math.PI) / 180) * 0.43}
+              stroke="rgba(244,196,94,0.16)"
+              strokeWidth={0.018}
+            />
+          ))}
         </g>
 
-        {/* Detailed Royal Metallic Gold Center Crown */}
+        {/* Sculpted 5-Point Royal Metallic Gold Center Crown with Gem Inlays */}
         <g transform="translate(7.5, 7.52)">
           <path
-            d="M -0.23 0.14 L -0.28 -0.11 L -0.12 -0.01 L 0 -0.22 L 0.12 -0.01 L 0.28 -0.11 L 0.23 0.14 Z"
+            d="M -0.25 0.15 L -0.31 -0.12 L -0.14 0 L 0 -0.24 L 0.14 0 L 0.31 -0.12 L 0.25 0.15 Z"
             fill="url(#crownGold2D)"
             stroke="#5E4008"
-            strokeWidth={0.026}
+            strokeWidth={0.028}
             strokeLinejoin="round"
           />
           <rect
-            x={-0.23}
-            y={0.135}
-            width={0.46}
-            height={0.075}
-            rx={0.022}
+            x={-0.25}
+            y={0.14}
+            width={0.5}
+            height={0.082}
+            rx={0.024}
             fill="url(#goldBezel25D)"
             stroke="#5E4008"
             strokeWidth={0.024}
           />
-          <circle cx={-0.28} cy={-0.12} r={0.038} fill="#FEF08A" stroke="#5E4008" strokeWidth={0.018} />
-          <circle cx={0} cy={-0.23} r={0.044} fill="#FEF08A" stroke="#5E4008" strokeWidth={0.018} />
-          <circle cx={0.28} cy={-0.12} r={0.038} fill="#FEF08A" stroke="#5E4008" strokeWidth={0.018} />
-          <circle cx={0} cy={0.045} r={0.038} fill="#D92B3A" stroke="#5E4008" strokeWidth={0.012} />
+          {/* Pearl Crown Tip Gems */}
+          <circle cx={-0.31} cy={-0.13} r={0.04} fill="#FEF08A" stroke="#5E4008" strokeWidth={0.018} />
+          <circle cx={0} cy={-0.25} r={0.048} fill="#FEF08A" stroke="#5E4008" strokeWidth={0.018} />
+          <circle cx={0.31} cy={-0.13} r={0.04} fill="#FEF08A" stroke="#5E4008" strokeWidth={0.018} />
+          {/* Royal Band Jewels (Ruby, Sapphire, Emerald) */}
+          <circle cx={0} cy={0.05} r={0.042} fill="#E52D3C" stroke="#5E4008" strokeWidth={0.012} />
+          <circle cx={-0.12} cy={0.075} r={0.028} fill="#2178E6" stroke="#5E4008" strokeWidth={0.01} />
+          <circle cx={0.12} cy={0.075} r={0.028} fill="#14B877" stroke="#5E4008" strokeWidth={0.01} />
         </g>
       </g>
 
@@ -889,13 +943,26 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
                   <circle cx={0} cy={-0.1} r={0.58} fill="transparent" />
                 )}
 
+                {/* Crisp Golden Turn Halo on Tile for Legally Movable Pawns */}
+                {isValid && (
+                  <ellipse
+                    cx={0}
+                    cy={0.285}
+                    rx={0.44}
+                    ry={0.18}
+                    fill={isRec ? 'rgba(254, 240, 138, 0.24)' : 'rgba(244, 196, 94, 0.16)'}
+                    stroke={isRec ? '#FEF08A' : '#F4C45E'}
+                    strokeWidth={0.032}
+                  />
+                )}
+
                 {/* Soft Grounded Directional Contact Shadow */}
                 <ellipse
                   cx={0.025}
                   cy={0.305}
                   rx={0.34}
                   ry={0.12}
-                  fill="rgba(6, 12, 28, 0.42)"
+                  fill="rgba(6, 12, 28, 0.44)"
                   className={isValid && animationsEnabled ? 'animate-pawn-shadow-bounce' : undefined}
                 />
 

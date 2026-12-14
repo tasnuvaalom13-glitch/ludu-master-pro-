@@ -3,6 +3,7 @@ import {
   Bell,
   Dices,
   FileAudio,
+  Flag,
   Footprints,
   Moon,
   MousePointerClick,
@@ -79,6 +80,12 @@ const CATEGORY_META: Array<{
     title: 'Safe Zone Sound',
     subtitle: 'Arrival chime on Star or Start safe squares',
     icon: Shield,
+  },
+  {
+    id: 'stationEntry',
+    title: 'Station Entry Sound',
+    subtitle: 'Alert when entering an opponent station zone',
+    icon: Flag,
   },
   {
     id: 'turnNotify',
@@ -834,6 +841,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <Volume2 className="w-4 h-4 text-emerald-400" />
                           )}
                         </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-semibold">
+                          {cat.id === 'stationEntry' ? 'Enable Station Entry Sound' : 'Sound Enabled'}
+                        </span>
+                        {renderSwitch(
+                          !cfg.muted,
+                          () => handleUpdateCategory(cat.id, { muted: !cfg.muted }),
+                          `Toggle ${cat.title}`
+                        )}
                       </div>
 
                       <div className={`grid grid-cols-3 gap-1 p-1 rounded-xl border ${subSurface}`}>

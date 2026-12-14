@@ -3,7 +3,6 @@ import {
   BookOpen,
   Bot,
   Crown,
-  Dices,
   Home,
   Music,
   Settings,
@@ -12,10 +11,15 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { COLOR_META, COLOR_ORDER, getTokenBoardCoord } from '../game/boardGeometry';
-import { getUiStrings } from '../game/i18n';
+import {
+  COLOR_META,
+  COLOR_ORDER,
+  getTokenBoardCoord,
+  getTokenStationZone,
+} from '../game/boardGeometry';
 import {
   applyDiceRoll,
+  detectStationZoneStep,
   executeTokenMove,
   getControllableColors,
   getSixProbability,
@@ -80,8 +84,6 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
   const celebratedFinishTokensRef = useRef<Set<string>>(new Set());
   const celebratedMatchWinRef = useRef<string | null>(null);
   const lastMatchIdRef = useRef<string | null>(null);
-
-  const t = getUiStrings(settings.language);
 
   useEffect(() => {
     if (lastMatchIdRef.current !== gameState.matchId) {
@@ -172,6 +174,16 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
       const startProgress = token.progress;
       const targetProgress = startProgress === -1 ? 0 : startProgress + diceVal;
       const enteredHomePath = startProgress <= 50 && targetProgress >= 51;
+      const prevStationZone =
+        current.tokenStationZones?.[tokenId] ??
+        getTokenStationZone(token.color, startProgress);
+      const { entryStep: stationEntryStep } = detectStationZoneStep(
+        token.color,
+        startProgress,
+        targetProgress,
+        prevStationZone
+      );
+      let stationSoundPlayed = false;
       const animOn = settingsRef.current.animationsEnabled;
       const stepDelay = !animOn ? 15 : settingsRef.current.aiSpeed === 'FAST' ? 75 : 110;
 
@@ -179,6 +191,11 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
         outcome: ReturnType<typeof executeTokenMove>,
         isFreshFinish: boolean
       ) => {
+        if (!stationSoundPlayed && outcome.enteredOpponentStationZone !== null) {
+          stationSoundPlayed = true;
+          soundFx.stationEntry();
+        }
+
         if (isFreshFinish) {
           soundFx.tokenFinish();
           if (!outcome.matchFinished) {
@@ -240,6 +257,8 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
             color: token.color,
             slotIndex: token.slotIndex,
             ownerName: ownerCfg?.name ?? COLOR_META[token.color].label,
+            ownerAvatarId: ownerCfg?.avatarId ?? 0,
+            ownerCustomAvatarPath: ownerCfg?.customAvatarPath ?? null,
             moverName: active.name,
             isPartnerToken: token.color !== active.color,
             ownerHomeCount,
@@ -316,6 +335,10 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
       const runHop = () => {
         setHopProgressOverride({ [tokenId]: step });
         soundFx.tokenMove();
+        if (step === stationEntryStep && !stationSoundPlayed) {
+          stationSoundPlayed = true;
+          soundFx.stationEntry();
+        }
 
         if (step < targetProgress) {
           step += 1;
@@ -439,11 +462,11 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
 
   /**
    * Renders a corner Player Panel anchored beside that player's home corner.
-   * Aligns dice on the inner side near the center seam so left & right corners stay symmetrical.
+   * Gives each seat a distinct color-tinted sapphire card identity and keeps dice inner-aligned.
    */
   const renderCornerPanel = (player: PlayerConfig | undefined, alignRight: boolean) => {
     if (!player) {
-      return <div aria-hidden="true" className="min-h-[68px]" />;
+      return <div aria-hidden="true" className="min-h-[70px]" />;
     }
 
     const isTurn = player.color === activeColor && gameState.turnPhase !== 'GAME_OVER';
@@ -461,6 +484,19 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
         ? gameState.diceValue
         : (lastDiceByColor[player.color] ?? 6);
 
+    const seatWashMap: Record<PlayerColor, string> = {
+      RED: isTurn ? 'rgba(229, 45, 60, 0.24)' : 'rgba(229, 45, 60, 0.10)',
+      GREEN: isTurn ? 'rgba(20, 184, 119, 0.24)' : 'rgba(20, 184, 119, 0.10)',
+      YELLOW: isTurn ? 'rgba(242, 194, 48, 0.24)' : 'rgba(242, 194, 48, 0.10)',
+      BLUE: isTurn ? 'rgba(33, 120, 230, 0.26)' : 'rgba(33, 120, 230, 0.11)',
+    };
+    const seatBorderMap: Record<PlayerColor, string> = {
+      RED: 'rgba(248, 113, 113, 0.42)',
+      GREEN: 'rgba(52, 211, 153, 0.42)',
+      YELLOW: 'rgba(250, 204, 21, 0.44)',
+      BLUE: 'rgba(96, 165, 250, 0.44)',
+    };
+
     const diceBox = (
       <DiceWidget
         value={displayedDie}
@@ -475,27 +511,34 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
     const infoBlock = (
       <div className={`flex flex-col min-w-0 flex-1 ${alignRight ? 'items-end text-right' : 'items-start text-left'}`}>
         <div className={`flex items-center gap-1.5 w-full ${alignRight ? 'flex-row-reverse' : 'flex-row'}`}>
-          <PlayerAvatar avatarId={player.avatarId ?? 0} size="sm" className="!w-8 !h-8 !rounded-lg" />
+          <PlayerAvatar
+            avatarId={player.avatarId ?? 0}
+            customAvatarUrl={player.customAvatarPath}
+            size="sm"
+            className="!w-8 !h-8 sm:!w-9 sm:!h-9 !rounded-xl shrink-0"
+          />
           <div className={`min-w-0 flex-1 ${alignRight ? 'text-right' : 'text-left'}`}>
             <div className={`flex items-center gap-1 ${alignRight ? 'justify-end' : 'justify-start'}`}>
               <span
-                className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/60"
+                className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/70"
                 style={{ backgroundColor: meta.primary }}
               />
               <span className="font-display font-bold text-xs sm:text-sm text-white truncate">
                 {player.name}
               </span>
               {player.isComputer ? (
-                <Bot className="w-3 h-3 text-[#20B981] shrink-0" />
+                <Bot className="w-3 h-3 text-[#4ADE80] shrink-0" />
               ) : (
                 <User className="w-3 h-3 text-[#F4C45E] shrink-0" />
               )}
             </div>
-            <div className="text-[10px] sm:text-[11px] text-slate-300/85 font-mono-num">
+            <div className="text-[10px] sm:text-[11px] text-slate-200/85 font-mono-num truncate">
               {gameState.mode === 'TEAM_2V2' ? (
                 <>
                   T{getTeamId(player.color)} ({getTeamTokensHomeCount(gameState, getTeamId(player.color))}/8) · {pStats.tokensHome}/4
                 </>
+              ) : gameState.mode === 'LUCKY_7' ? (
+                <>Home {pStats.tokensHome}/4 · 7/7: {gameState.lucky7Meter?.[player.color] ?? 0}/7</>
               ) : (
                 <>Home {pStats.tokensHome}/4 · Cap {pStats.captures}</>
               )}
@@ -503,40 +546,40 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
           </div>
         </div>
 
-        <div className="mt-1 flex items-center gap-1.5 w-full justify-between">
+        <div className={`mt-1.5 flex items-center gap-1.5 w-full justify-between ${alignRight ? 'flex-row-reverse' : 'flex-row'}`}>
           <div className="flex items-center gap-1">
             {[0, 1, 2, 3].map((slot) => {
               const filled = slot < pStats.tokensHome;
               return (
                 <span
                   key={slot}
-                  className="w-1.5 h-1.5 rounded-full transition-colors"
+                  className="w-2 h-1.5 rounded-full transition-colors"
                   style={{
-                    backgroundColor: filled ? '#F4C45E' : 'rgba(255,255,255,0.18)',
-                    boxShadow: filled ? '0 0 4px rgba(244,196,94,0.8)' : undefined,
+                    backgroundColor: filled ? '#F4C45E' : 'rgba(255,255,255,0.2)',
+                    boxShadow: filled ? '0 0 4px rgba(244,196,94,0.85)' : undefined,
                   }}
                 />
               );
             })}
           </div>
           {isTurn ? (
-            <span className="text-[10px] font-extrabold tracking-wider uppercase text-[#F4C45E]">
+            <span className="text-[10px] font-extrabold tracking-wider uppercase text-[#FEF08A] whitespace-nowrap">
               {isRollingThisPlayer
                 ? 'ROLLING'
                 : player.isComputer
-                  ? 'TURN · CPU'
+                  ? 'THINKING'
                   : gameState.turnPhase === 'WAITING_MOVE'
-                    ? 'TURN · MOVE'
-                    : 'TURN · ROLL'}
+                    ? 'PICK PAWN'
+                    : 'YOUR ROLL'}
             </span>
           ) : gameState.mode === 'TEAM_2V2' &&
             (gameState.teamControlMode ?? 'UNLOCK_PARTNER') === 'UNLOCK_PARTNER' &&
             hasFinishedAllOwnTokens(gameState, player.color) ? (
-            <span className="text-[10px] font-bold text-[#7CE0B8]">
-              Partner Unlocked
+            <span className="text-[10px] font-bold text-[#7CE0B8] whitespace-nowrap">
+              Partner
             </span>
           ) : (
-            <span className="text-[10px] font-medium text-slate-400">
+            <span className="text-[10px] font-medium text-slate-300/75 whitespace-nowrap">
               {player.isComputer ? 'CPU Ready' : 'Waiting'}
             </span>
           )}
@@ -549,11 +592,17 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
         aria-label={`${player.name} (${meta.label}) panel`}
         className={`rounded-2xl px-2.5 py-2 sm:px-3.5 sm:py-2.5 border transition-all duration-150 flex items-center gap-2 sm:gap-3 ${
           alignRight ? 'flex-row-reverse' : 'flex-row'
-        } ${
-          isTurn
-            ? 'bg-gradient-to-br from-[#274479] via-[#1C325B] to-[#142342] border-[#F4C45E] shadow-[0_8px_24px_rgba(244,196,94,0.24),inset_0_1px_0_rgba(255,255,255,0.16)]'
-            : 'bg-[#172849]/92 border-white/12 opacity-80 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-        }`}
+        } ${isTurn ? 'opacity-100' : 'opacity-88'}`}
+        style={{
+          background: isTurn
+            ? `linear-gradient(155deg, ${seatWashMap[player.color]} 0%, rgba(28, 53, 102, 0.96) 52%, rgba(14, 27, 56, 0.98) 100%)`
+            : `linear-gradient(155deg, ${seatWashMap[player.color]} 0%, rgba(18, 34, 68, 0.94) 56%, rgba(11, 21, 45, 0.97) 100%)`,
+          borderColor: isTurn ? '#F4C45E' : seatBorderMap[player.color],
+          borderWidth: isTurn ? '1.75px' : '1px',
+          boxShadow: isTurn
+            ? '0 10px 24px rgba(4, 9, 22, 0.56), 0 0 0 1px rgba(244, 196, 94, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22)'
+            : '0 6px 16px rgba(4, 9, 22, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+        }}
       >
         {infoBlock}
         {diceBox}
@@ -562,37 +611,43 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
   };
 
   return (
-    <div className="min-h-dvh w-full luxury-navy-bg text-white flex flex-col overflow-hidden">
-      {/* Compact Top Navigation & Match Info Bar */}
-      <header className="w-full max-w-[600px] mx-auto px-3 pt-2 pb-1 flex items-center justify-between gap-2 shrink-0">
+    <div className="min-h-dvh w-full gaming-blue-bg text-white flex flex-col overflow-hidden">
+      {/* Compact Premium Logo & Utility Header */}
+      <header className="w-full max-w-[600px] mx-auto px-3 pt-2.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
         <button
           type="button"
           onClick={() => setConfirmQuit(true)}
           aria-label="Leave match to home"
-          className="min-w-[44px] min-h-[40px] px-3 rounded-xl bg-[#172849] hover:bg-[#243F70] text-white text-xs font-semibold inline-flex items-center gap-1.5 border border-[#D9A94A]/35 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+          className="min-w-[42px] min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-[#13254B]/90 hover:bg-[#1E3A73] text-white text-xs font-semibold inline-flex items-center gap-1.5 border border-[#F4C45E]/35 cursor-pointer transition-colors whitespace-nowrap shrink-0 shadow-[0_4px_12px_rgba(4,9,22,0.4)]"
         >
           <Home className="w-4 h-4 text-[#F4C45E] shrink-0" />
           <span className="hidden sm:inline">Home</span>
         </button>
 
-        <div className="text-center min-w-0 flex-1">
-          <span className="font-display font-extrabold text-sm sm:text-base text-white truncate block leading-tight">
-            LUDO MASTER <span className="text-[#F4C45E]">PRO</span>
-          </span>
-          <div className="flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] text-slate-300 font-mono-num truncate">
+        <div className="text-center min-w-0 flex-1 flex flex-col items-center">
+          <div className="inline-flex items-center gap-1.5 max-w-full">
+            <Crown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#F4C45E] shrink-0" />
+            <span className="font-display font-extrabold text-sm sm:text-base tracking-tight text-white truncate leading-tight">
+              LUDO MASTER{' '}
+              <span className="bg-gradient-to-b from-[#FEF08A] via-[#F4C45E] to-[#C88A16] bg-clip-text text-transparent">
+                PRO
+              </span>
+            </span>
+          </div>
+          <div className="flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] text-slate-300 font-mono-num truncate max-w-full">
             <span>Turn {gameState.turnCount}</span>
             <span aria-hidden="true">·</span>
             {gameState.mode === 'TEAM_2V2' && (
               <>
                 <span className="text-[#87BFF5]">
                   {gameState.teamControlMode === 'FULL_CONTROL'
-                    ? '2v2 Full Control'
-                    : '2v2 Unlock Partner'}
+                    ? '2v2 Full'
+                    : '2v2 Partner'}
                 </span>
                 <span aria-hidden="true">·</span>
               </>
             )}
-            <span>{luckyDiceActive ? 'Lucky Dice' : 'Standard Random'}</span>
+            <span>{luckyDiceActive ? 'Lucky Dice' : 'Standard'}</span>
             {settings.showDiceProbability && (
               <>
                 <span aria-hidden="true">·</span>
@@ -609,7 +664,7 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
             type="button"
             onClick={onToggleSfx}
             aria-label={settings.sfxEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
-            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#172849] hover:bg-[#243F70] flex items-center justify-center border border-white/15 cursor-pointer"
+            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#13254B]/90 hover:bg-[#1E3A73] flex items-center justify-center border border-white/15 cursor-pointer transition-colors"
           >
             {settings.sfxEnabled ? (
               <Volume2 className="w-4 h-4 text-[#20B981]" />
@@ -622,7 +677,7 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
             type="button"
             onClick={onToggleMusic}
             aria-label={settings.musicEnabled ? 'Mute background music' : 'Unmute background music'}
-            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#172849] hover:bg-[#243F70] flex items-center justify-center border border-white/15 cursor-pointer"
+            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#13254B]/90 hover:bg-[#1E3A73] flex items-center justify-center border border-white/15 cursor-pointer transition-colors"
           >
             <Music
               className={`w-4 h-4 ${
@@ -635,7 +690,7 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
             type="button"
             onClick={onOpenRules}
             aria-label="How to play"
-            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#172849] hover:bg-[#243F70] flex items-center justify-center border border-white/15 cursor-pointer"
+            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#13254B]/90 hover:bg-[#1E3A73] flex items-center justify-center border border-white/15 cursor-pointer transition-colors"
           >
             <BookOpen className="w-4 h-4 text-[#F4C45E]" />
           </button>
@@ -644,15 +699,15 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
             type="button"
             onClick={onOpenSettings}
             aria-label="Settings"
-            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#172849] hover:bg-[#243F70] flex items-center justify-center border border-white/15 cursor-pointer"
+            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#13254B]/90 hover:bg-[#1E3A73] flex items-center justify-center border border-white/15 cursor-pointer transition-colors"
           >
             <Settings className="w-4 h-4 text-slate-200" />
           </button>
         </div>
       </header>
 
-      {/* Main Arena: Reference Image Corner Positioning Around Square 2D Ludo Board */}
-      <main className="flex-1 w-full max-w-[600px] mx-auto px-2.5 sm:px-4 pb-2 flex flex-col items-center justify-center gap-2 min-h-0">
+      {/* Main Arena: Clean Corner Player Panels Around Spacious Square 2.5D Ludo Board */}
+      <main className="flex-1 w-full max-w-[600px] mx-auto px-2.5 sm:px-4 pb-3 flex flex-col items-center justify-center gap-2.5 min-h-0">
         {/* TOP CORNERS: RED (Top-Left) & GREEN (Top-Right) */}
         <div className="w-full grid grid-cols-2 gap-2 sm:gap-3 shrink-0">
           {renderCornerPanel(redPlayer, false)}
@@ -660,7 +715,7 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
         </div>
 
         {/* CENTER: SQUARE 2.5D LUDO BOARD */}
-        <div className="relative w-full max-w-[min(94vw,calc(100dvh-280px),520px)] aspect-square mx-auto rounded-2xl overflow-hidden shadow-[0_22px_48px_rgba(4,9,22,0.72)] shrink-0">
+        <div className="relative w-full max-w-[min(95vw,calc(100dvh-220px),540px)] aspect-square mx-auto rounded-2xl overflow-hidden shadow-[0_24px_54px_rgba(3,8,20,0.78)] shrink-0">
           <Ludo2DBoard
             gameState={gameState}
             hopProgressOverride={hopProgressOverride}
@@ -696,11 +751,19 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
                       'linear-gradient(180deg, rgba(36, 63, 112, 0.96) 0%, rgba(16, 28, 54, 0.97) 100%)',
                   }}
                 >
-                  <div
-                    className="w-9 h-9 rounded-xl border-2 border-[#F4C45E] flex items-center justify-center shrink-0 shadow-md"
-                    style={{ backgroundColor: finishMeta.primary }}
-                  >
-                    <Crown className="w-5 h-5 text-white drop-shadow" />
+                  <div className="relative shrink-0">
+                    <PlayerAvatar
+                      avatarId={finishCelebration.ownerAvatarId ?? 0}
+                      customAvatarUrl={finishCelebration.ownerCustomAvatarPath}
+                      size="sm"
+                      className="!w-10 !h-10"
+                    />
+                    <span
+                      className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full border border-[#F4C45E] flex items-center justify-center shadow"
+                      style={{ backgroundColor: finishMeta.primary }}
+                    >
+                      <Crown className="w-2.5 h-2.5 text-white" />
+                    </span>
                   </div>
                   <div className="min-w-0 text-left">
                     <div className="flex items-center gap-1.5">
@@ -729,67 +792,6 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
         <div className="w-full grid grid-cols-2 gap-2 sm:gap-3 shrink-0">
           {renderCornerPanel(bluePlayer, false)}
           {renderCornerPanel(yellowPlayer, true)}
-        </div>
-
-        {/* Slim Status & Quick Token Choice Bar */}
-        <div className="w-full rounded-xl bg-[#172849]/95 border border-white/10 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <Dices className="w-4 h-4 text-[#F4C45E] shrink-0" />
-            <span className="text-xs text-slate-100 truncate">
-              {rolling
-                ? t.rollingDice
-                : activePlayer.isComputer
-                  ? `${activePlayer.name}: ${t.computerThinking}`
-                  : gameState.turnPhase === 'WAITING_MOVE'
-                    ? `${activePlayer.name}: ${t.tapTokenToMove}`
-                    : gameState.lastEventMessage}
-            </span>
-          </div>
-
-          {gameState.mode === 'LUCKY_7' && (
-            <div className="flex items-center gap-1 text-xs font-bold text-[#F4C45E] font-mono-num shrink-0">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>7/7: {gameState.lucky7Meter?.[activeColor] ?? 0}/7</span>
-            </div>
-          )}
-
-          {!activePlayer.isComputer &&
-            gameState.turnPhase === 'WAITING_MOVE' &&
-            gameState.validTokenIds.length > 0 &&
-            !animatingTokenId && (
-              <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                {gameState.validTokenIds.map((tid) => {
-                  const tok = COLOR_ORDER.flatMap((c) => gameState.tokens[c]).find(
-                    (x) => x.id === tid
-                  );
-                  const tokColor = tok?.color ?? activeColor;
-                  const tokMeta = COLOR_META[tokColor];
-                  const isPartnerTok = tokColor !== activeColor;
-                  const isRec =
-                    settings.smartMoveAssistant && gameState.recommendedTokenId === tid;
-                  return (
-                    <button
-                      key={tid}
-                      type="button"
-                      onClick={() => commitMove(tid)}
-                      className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors inline-flex items-center gap-1 ${
-                        isRec
-                          ? 'bg-[#F4C45E] text-[#101C36] border-white/60'
-                          : 'bg-[#101C36] text-white border-white/25 hover:border-[#F4C45E]'
-                      }`}
-                    >
-                      {(gameState.mode === 'TEAM_2V2' || isPartnerTok) && (
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0 border border-white/50"
-                          style={{ backgroundColor: tokMeta.primary }}
-                        />
-                      )}
-                      <span>#{((tok?.slotIndex ?? 0) + 1)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
         </div>
       </main>
 

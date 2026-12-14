@@ -68,7 +68,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             onClick={onOpenProfile}
             className="luxury-card rounded-2xl border border-[#D9A94A]/40 px-3.5 py-2.5 flex items-center gap-3 cursor-pointer hover:border-[#F4C45E] transition-colors text-left"
           >
-            <PlayerAvatar avatarId={profile.avatarId} size="md" />
+            <PlayerAvatar
+              avatarId={profile.avatarId}
+              customAvatarUrl={profile.customAvatarPath}
+              size="md"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-display font-bold text-base text-white truncate max-w-[140px]">

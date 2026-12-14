@@ -3,6 +3,7 @@ import { Coins, Crown, Home, RotateCcw, Sparkles, Trophy } from 'lucide-react';
 import { COLOR_META } from '../game/boardGeometry';
 import { getPlayerRankings, getTeamId } from '../game/ludoEngine';
 import type { GameState } from '../game/types';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface WinnerScreenProps {
   finalState: GameState;
@@ -245,14 +246,34 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({
             </div>
           </div>
 
-          {/* Winner Banner with Actual Winner Name / Team */}
-          <div className="w-full rounded-2xl bg-[#101C36]/85 border border-[#F4C45E]/40 px-4 py-3">
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          {/* Winner Banner with Actual Winner Avatar & Name / Team */}
+          <div className="w-full rounded-2xl bg-[#101C36]/85 border border-[#F4C45E]/40 px-4 py-3 flex flex-col items-center">
+            {isTeamWin && winningTeamPlayers.length > 0 ? (
+              <div className="flex items-center justify-center gap-2.5 mb-2">
+                {winningTeamPlayers.map((mate) => (
+                  <PlayerAvatar
+                    key={mate.player.color}
+                    avatarId={mate.player.avatarId ?? 0}
+                    customAvatarUrl={mate.player.customAvatarPath}
+                    size="md"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="mb-2">
+                <PlayerAvatar
+                  avatarId={champion.player.avatarId ?? 0}
+                  customAvatarUrl={champion.player.customAvatarPath}
+                  size="lg"
+                />
+              </div>
+            )}
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight truncate max-w-full">
               {isTeamWin
                 ? `Team ${finalState.winningTeam} Wins!`
                 : `${champion.player.name} Wins!`}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-200 font-mono-num mt-1">
+            <p className="text-xs sm:text-sm text-slate-200 font-mono-num mt-1 truncate max-w-full">
               {isTeamWin
                 ? `${winningTeamPlayers.map((w) => w.player.name).join(' & ')} · 8/8 Team Tokens · ${finalState.turnCount} turns`
                 : `${championMeta.label} Corner · Completed in ${finalState.turnCount} turns`}
@@ -296,12 +317,18 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({
                 key={entry.player.color}
                 className="py-3 flex items-center justify-between gap-3"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <span className="font-mono-num text-sm font-bold text-[#F4C45E] w-6 shrink-0">
                     #{entry.rank}
                   </span>
+                  <PlayerAvatar
+                    avatarId={entry.player.avatarId ?? 0}
+                    customAvatarUrl={entry.player.customAvatarPath}
+                    size="sm"
+                    className="!w-8 !h-8"
+                  />
                   <span
-                    className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/40"
+                    className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/40"
                     style={{ backgroundColor: meta.primary }}
                   />
                   <span className="font-semibold text-sm text-white truncate">
