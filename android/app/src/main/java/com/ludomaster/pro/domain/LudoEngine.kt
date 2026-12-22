@@ -111,6 +111,25 @@ object LudoEngine {
     fun hasFinishedAllOwnTokens(state: GameState, color: PlayerColor): Boolean =
         state.tokens.getValue(color).all { it.progress == 56 }
 
+    fun formatOrdinal(rank: Int): String {
+        val n = rank.coerceAtLeast(1)
+        val mod100 = n % 100
+        if (mod100 in 11..13) return "${n}th"
+        return when (n % 10) {
+            1 -> "${n}st"
+            2 -> "${n}nd"
+            3 -> "${n}rd"
+            else -> "${n}th"
+        }
+    }
+
+    fun getHumanFinishRank(state: GameState, color: PlayerColor): Int? {
+        val player = state.players.firstOrNull { it.color == color } ?: return null
+        if (player.isComputer) return null
+        val idx = state.humanFinishedOrder.indexOf(color)
+        return if (idx >= 0) idx + 1 else null
+    }
+
     fun getTeamTokensHomeCount(state: GameState, teamId: Int): Int {
         val (c1, c2) = getTeamColors(teamId)
         return state.tokens.getValue(c1).count { it.progress == 56 } +
@@ -226,6 +245,7 @@ object LudoEngine {
             winningTeam = null,
             currentTurnIndex = 0,
             lastEventMessage = "${randomizedPlayers.first().name} rolls first",
+            humanFinishedOrder = emptyList(),
             tokenStationZones = deriveTokenStationZones(tokens)
         )
     }
@@ -303,14 +323,24 @@ object LudoEngine {
         return valid
     }
 
-    private fun nextActiveIndex(state: GameState, fromIndex: Int, finishedOrder: List<PlayerColor>): Int {
+    private fun nextActiveIndex(
+        state: GameState,
+        fromIndex: Int,
+        finishedOrder: List<PlayerColor>,
+        humanFinishedOrder: List<PlayerColor> = state.humanFinishedOrder
+    ): Int {
         val count = state.players.size
         if (state.mode == GameMode.TEAM_2V2) {
             return (fromIndex + 1) % count
         }
         for (offset in 1..count) {
-            val candidate = (fromIndex + offset) % count
-            if (state.players[candidate].color !in finishedOrder) return candidate
+            val candidateIdx = (fromIndex + offset) % count
+            val candidate = state.players[candidateIdx]
+            val isCompletedHuman = !candidate.isComputer && (
+                candidate.color in humanFinishedOrder ||
+                    hasFinishedAllOwnTokens(state, candidate.color)
+                )
+            if (candidate.color !in finishedOrder && !isCompletedHuman) return candidateIdx
         }
         return fromIndex
     }
@@ -488,14 +518,18 @@ object LudoEngine {
         require(target != null && targetList != null && idx >= 0) {
             "Token $tokenId not found or not controllable by $moverColor"
         }
+        val isLegalMove = target.progress != 56 &&
+            if (target.progress == -1) dice == 6 else (dice > 0 && target.progress + dice <= 56)
+        require(isLegalMove) {
+            "Token $tokenId is not a legal move for $moverColor with roll $dice"
+        }
 
         val tokenColor = target.color
         val movingPartnerToken = tokenColor != moverColor
         val deployed = target.progress == -1
         val oldProgress = target.progress
         val newProgress = if (deployed) 0 else oldProgress + dice
-        val prevZone = state.tokenStationZones[tokenId]
-            ?: LudoBoardGeometry.getTokenStationZone(tokenColor, oldProgress)
+        val prevZone = LudoBoardGeometry.getTokenStationZone(tokenColor, oldProgress)
         val (_, enteredOpponentStationZone) = detectStationZoneStep(
             tokenColor = tokenColor,
             oldProgress = oldProgress,
@@ -504,7 +538,7 @@ object LudoEngine {
         )
         targetList[idx] = target.copy(progress = newProgress)
 
-        val reachedHome = newProgress == 56
+        val reachedHome = oldProgress < 56 && newProgress == 56
         var capturedId: String? = null
 
         val landingTrack = LudoBoardGeometry.getGlobalTrackIndex(tokenColor, newProgress)
@@ -524,15 +558,7 @@ object LudoEngine {
             }
         }
 
-        val updatedStationZones = deriveTokenStationZones(mutableTokens).toMutableMap().apply {
-            state.tokenStationZones.forEach { (id, zone) ->
-                if (!containsKey(id)) put(id, zone)
-            }
-            put(tokenId, LudoBoardGeometry.getTokenStationZone(tokenColor, newProgress))
-            if (capturedId != null) {
-                put(capturedId, null)
-            }
-        }
+        val updatedStationZones = deriveTokenStationZones(mutableTokens)
 
         // Lucky 7 Offline mode bonus meter
         val prevMeter = state.lucky7Meter[moverColor] ?: 0
@@ -553,20 +579,51 @@ object LudoEngine {
         val updatedLucky7Meter = state.lucky7Meter.toMutableMap().apply { put(moverColor, nextMeter) }
 
         val homeCount = targetList.count { it.progress == 56 }
+        val tokenOwner = state.players.firstOrNull { it.color == tokenColor }
+        val isHumanOwner = tokenOwner != null && !tokenOwner.isComputer
+
         val finishedOrder = state.finishedOrder.toMutableList()
         val tokenOwnerJustFinished = homeCount == 4 && tokenColor !in finishedOrder
         if (tokenOwnerJustFinished) finishedOrder.add(tokenColor)
 
+        // Human-only completion ranking (strictly ignores computer players)
+        val humanFinishedOrder = state.humanFinishedOrder.filter { c ->
+            val p = state.players.firstOrNull { it.color == c }
+            p != null && !p.isComputer
+        }.toMutableList()
+        var humanPlayerJustFinished: HumanCompletionEvent? = null
+        if (isHumanOwner && homeCount == 4 && tokenColor !in humanFinishedOrder && tokenOwner != null) {
+            humanFinishedOrder.add(tokenColor)
+            val humanRank = humanFinishedOrder.size
+            humanPlayerJustFinished = HumanCompletionEvent(
+                color = tokenColor,
+                rank = humanRank,
+                name = tokenOwner.name,
+                avatarId = tokenOwner.avatarId,
+                customAvatarPath = tokenOwner.customAvatarPath
+            )
+        }
+
         val updatedStats = state.stats.toMutableMap()
         val ownerPrev = updatedStats.getValue(tokenColor)
+        val recordedHumanRank = if (isHumanOwner) humanFinishedOrder.indexOf(tokenColor) + 1 else 0
         updatedStats[tokenColor] = ownerPrev.copy(
             tokensHome = homeCount,
-            finishOrder = if (tokenOwnerJustFinished) finishedOrder.size else ownerPrev.finishOrder
+            finishOrder = when {
+                isHumanOwner && recordedHumanRank > 0 -> recordedHumanRank
+                tokenOwnerJustFinished -> finishedOrder.size
+                else -> ownerPrev.finishOrder
+            }
         )
         if (capturedId != null) {
             val moverPrev = updatedStats.getValue(moverColor)
             updatedStats[moverColor] = moverPrev.copy(captures = moverPrev.captures + 1)
         }
+
+        val humanPlayers = state.players.filter { !it.isComputer }
+        val allHumansFinished = humanPlayers.isNotEmpty() &&
+            humanPlayers.all { it.color in humanFinishedOrder }
+        val computerJustFinished = tokenOwnerJustFinished && (tokenOwner?.isComputer == true)
 
         var matchFinished = false
         var winner: PlayerColor? = null
@@ -582,6 +639,14 @@ object LudoEngine {
                 winningTeam = teamId
                 winner = moverColor
             }
+        } else if (computerJustFinished) {
+            // Preserve exact existing computer finishing & match-ending behavior
+            matchFinished = true
+            winner = finishedOrder.firstOrNull() ?: tokenColor
+        } else if (humanPlayers.isNotEmpty()) {
+            // Match ends for human players once ALL participating human players complete all 4 tokens
+            matchFinished = allHumansFinished
+            winner = if (matchFinished) (humanFinishedOrder.firstOrNull() ?: finishedOrder.firstOrNull()) else null
         } else {
             matchFinished = finishedOrder.isNotEmpty()
             winner = finishedOrder.firstOrNull()
@@ -590,27 +655,42 @@ object LudoEngine {
         val unlockedPartnerThisMove =
             !matchFinished &&
                 state.mode == GameMode.TEAM_2V2 &&
-                (state.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER &&
                 tokenOwnerJustFinished &&
-                tokenColor == moverColor
+                tokenColor == moverColor &&
+                ((state.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER ||
+                    !activePlayer.isComputer)
+
+        val activePlayerCompletedNonTeam =
+            state.mode != GameMode.TEAM_2V2 &&
+                !activePlayer.isComputer &&
+                (moverColor in humanFinishedOrder || mutableTokens.getValue(moverColor).all { it.progress == 56 })
 
         val extraTurn = !matchFinished &&
             !unlockedPartnerThisMove &&
+            !activePlayerCompletedNonTeam &&
             !(state.mode != GameMode.TEAM_2V2 && tokenOwnerJustFinished) &&
             (dice == 6 || capturedId != null || reachedHome || lucky7Triggered)
 
         val nextTurnIdx = when {
             matchFinished -> state.currentTurnIndex
             extraTurn -> state.currentTurnIndex
-            else -> nextActiveIndex(state, state.currentTurnIndex, finishedOrder)
+            else -> nextActiveIndex(
+                state.copy(tokens = mutableTokens),
+                state.currentTurnIndex,
+                finishedOrder,
+                humanFinishedOrder
+            )
         }
 
         val partnerTag = if (movingPartnerToken) " (Partner ${tokenColor.displayName})" else ""
+        val winnerCfg = state.players.firstOrNull { it.color == winner } ?: activePlayer
         val msg = when {
             unlockedPartnerThisMove -> "${activePlayer.name} finished all 4 tokens — Partner Control Unlocked!"
+            humanPlayerJustFinished != null && !matchFinished ->
+                "${humanPlayerJustFinished.name} finished ${formatOrdinal(humanPlayerJustFinished.rank)}!"
             matchFinished && state.mode == GameMode.TEAM_2V2 && winningTeam != null ->
                 "Team $winningTeam (${if (winningTeam == 1) "Crimson & Gold" else "Emerald & Sapphire"}) wins!"
-            matchFinished -> "${activePlayer.name} wins the match"
+            matchFinished -> "${winnerCfg.name} wins the match"
             lucky7Triggered -> "${activePlayer.name} hit Lucky 7 — bonus roll"
             capturedId != null -> "${activePlayer.name} captured an opponent — bonus roll"
             reachedHome -> "${activePlayer.name} reached Home$partnerTag — bonus roll"
@@ -635,6 +715,7 @@ object LudoEngine {
             winnerColor = winner,
             winningTeam = winningTeam,
             finishedOrder = finishedOrder,
+            humanFinishedOrder = humanFinishedOrder,
             tokenStationZones = updatedStationZones,
             updatedAt = System.currentTimeMillis()
         )
@@ -648,7 +729,8 @@ object LudoEngine {
             extraTurn = extraTurn,
             matchFinished = matchFinished,
             lucky7Triggered = lucky7Triggered,
-            enteredOpponentStationZone = enteredOpponentStationZone
+            enteredOpponentStationZone = enteredOpponentStationZone,
+            humanPlayerJustFinished = humanPlayerJustFinished
         )
     }
 
@@ -679,27 +761,50 @@ object LudoEngine {
     }
 
     fun getRankings(state: GameState): List<PlayerRanking> {
+        val humanOrder = state.humanFinishedOrder
+        data class RankingDraft(
+            val player: PlayerConfig,
+            val stats: PlayerStats,
+            val progressScore: Int,
+            val humanFinishRank: Int?
+        )
         return state.players
             .map { player ->
                 val stats = state.stats.getValue(player.color)
                 val progressScore = state.tokens.getValue(player.color)
                     .sumOf { if (it.progress == -1) 0 else it.progress + 1 }
-                Triple(player, stats, progressScore)
+                val humanIdx = if (!player.isComputer) humanOrder.indexOf(player.color) else -1
+                val humanFinishRank = if (humanIdx >= 0) humanIdx + 1 else null
+                RankingDraft(player, stats, progressScore, humanFinishRank)
             }
-            .sortedWith(
-                compareByDescending<Triple<PlayerConfig, PlayerStats, Int>> {
-                    if (state.mode == GameMode.TEAM_2V2 && state.winningTeam != null) {
-                        getTeamId(it.first.color) == state.winningTeam
-                    } else {
-                        false
-                    }
+            .sortedWith { a, b ->
+                if (state.mode == GameMode.TEAM_2V2 && state.winningTeam != null) {
+                    val aWinTeam = if (getTeamId(a.player.color) == state.winningTeam) 1 else 0
+                    val bWinTeam = if (getTeamId(b.player.color) == state.winningTeam) 1 else 0
+                    if (bWinTeam != aWinTeam) return@sortedWith bWinTeam - aWinTeam
                 }
-                    .thenByDescending { it.first.color == state.winnerColor }
-                    .thenByDescending { it.second.tokensHome }
-                    .thenByDescending { it.third }
-            )
-            .mapIndexed { idx, (player, stats, score) ->
-                PlayerRanking(player = player, stats = stats, rank = idx + 1, progressScore = score)
+                if (a.player.color == state.winnerColor) return@sortedWith -1
+                if (b.player.color == state.winnerColor) return@sortedWith 1
+                if (state.mode != GameMode.TEAM_2V2) {
+                    val aFin = a.humanFinishRank
+                    val bFin = b.humanFinishRank
+                    if (aFin != null && bFin != null) return@sortedWith aFin - bFin
+                    if (aFin != null) return@sortedWith -1
+                    if (bFin != null) return@sortedWith 1
+                }
+                if (b.stats.tokensHome != a.stats.tokensHome) {
+                    return@sortedWith b.stats.tokensHome - a.stats.tokensHome
+                }
+                b.progressScore - a.progressScore
+            }
+            .mapIndexed { idx, draft ->
+                PlayerRanking(
+                    player = draft.player,
+                    stats = draft.stats,
+                    rank = idx + 1,
+                    progressScore = draft.progressScore,
+                    humanFinishRank = draft.humanFinishRank
+                )
             }
     }
 

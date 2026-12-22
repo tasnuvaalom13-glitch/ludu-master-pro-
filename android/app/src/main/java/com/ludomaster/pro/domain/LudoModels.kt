@@ -67,6 +67,7 @@ enum class SoundCategory(
     SAFE_ZONE("safe_zone", "Safe Zone Sound", "Arrival on Star or Start safe square"),
     STATION_ENTRY("station_entry", "Station Entry Sound", "Alert when entering an opponent's station zone"),
     TURN_NOTIFY("turn_notify", "Player Turn Sound", "Chime when a new turn starts"),
+    HUMAN_COMPLETE("human_complete", "Player Finish Sound", "Celebration when a human player finishes all 4 tokens"),
     VICTORY("victory", "Victory Sound", "Match winner celebration"),
     BACKGROUND_MUSIC("background_music", "Background Music", "Menu & gameplay soundtrack", isMusic = true)
 }
@@ -204,8 +205,17 @@ data class GameState(
     val lastEventMessage: String = "",
     val winnerColor: PlayerColor? = null,
     val finishedOrder: List<PlayerColor> = emptyList(),
+    val humanFinishedOrder: List<PlayerColor> = emptyList(),
     val tokenStationZones: Map<String, PlayerColor?> = emptyMap(),
     val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class HumanCompletionEvent(
+    val color: PlayerColor,
+    val rank: Int,
+    val name: String,
+    val avatarId: Int = 0,
+    val customAvatarPath: String? = null
 )
 
 data class MoveOutcome(
@@ -217,12 +227,14 @@ data class MoveOutcome(
     val extraTurn: Boolean,
     val matchFinished: Boolean,
     val lucky7Triggered: Boolean,
-    val enteredOpponentStationZone: PlayerColor? = null
+    val enteredOpponentStationZone: PlayerColor? = null,
+    val humanPlayerJustFinished: HumanCompletionEvent? = null
 )
 
 data class PlayerRanking(
     val player: PlayerConfig,
     val stats: PlayerStats,
     val rank: Int,
-    val progressScore: Int
+    val progressScore: Int,
+    val humanFinishRank: Int? = null
 )

@@ -32,6 +32,7 @@ enum class GameSfx(
     STATION_ENTRY("sfx_station_entry", SoundCategory.STATION_ENTRY, cooldownMs = 150L, stopPrevious = true, priority = 2),
     TOKEN_FINISH("sfx_token_finish", null, cooldownMs = 220L, stopPrevious = true, priority = 3),
     TURN_NOTIFY("sfx_turn_notify", SoundCategory.TURN_NOTIFY, cooldownMs = 180L, stopPrevious = true, priority = 2),
+    HUMAN_COMPLETE("sfx_human_complete", SoundCategory.HUMAN_COMPLETE, cooldownMs = 600L, stopPrevious = true, priority = 3),
     WIN_CELEBRATION("sfx_win_celebration", SoundCategory.VICTORY, cooldownMs = 700L, stopPrevious = true, priority = 4),
     LOSE_GAME("sfx_lose_game", null, cooldownMs = 700L, stopPrevious = true, priority = 4)
 }

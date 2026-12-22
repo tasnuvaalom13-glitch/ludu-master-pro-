@@ -403,6 +403,7 @@ class LudoPreferences(context: Context) {
 
             put("validTokenIds", JSONArray(state.validTokenIds))
             put("finishedOrder", JSONArray(state.finishedOrder.map { it.name }))
+            put("humanFinishedOrder", JSONArray(state.humanFinishedOrder.map { it.name }))
             put("tokenStationZones", JSONObject().apply {
                 state.tokenStationZones.forEach { (tokenId, zone) ->
                     put(tokenId, zone?.name ?: JSONObject.NULL)
@@ -464,17 +465,32 @@ class LudoPreferences(context: Context) {
             val validIds = (0 until validIdsArr.length()).map { validIdsArr.getString(it) }
             val finishedArr = root.getJSONArray("finishedOrder")
             val finishedOrder = (0 until finishedArr.length()).map { PlayerColor.valueOf(finishedArr.getString(it)) }
-            val derivedZones = LudoEngine.deriveTokenStationZones(tokens).toMutableMap()
-            val zonesObj = root.optJSONObject("tokenStationZones")
-            if (zonesObj != null) {
-                val keys = zonesObj.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    derivedZones[key] = if (zonesObj.isNull(key)) {
-                        null
-                    } else {
-                        runCatching { PlayerColor.valueOf(zonesObj.getString(key)) }.getOrNull()
+            val derivedZones = LudoEngine.deriveTokenStationZones(tokens)
+
+            val humanFinishedOrder = mutableListOf<PlayerColor>()
+            val humanFinishedArr = root.optJSONArray("humanFinishedOrder")
+            if (humanFinishedArr != null) {
+                for (i in 0 until humanFinishedArr.length()) {
+                    val col = runCatching { PlayerColor.valueOf(humanFinishedArr.getString(i)) }.getOrNull() ?: continue
+                    val p = players.firstOrNull { it.color == col }
+                    if (p != null && !p.isComputer && col !in humanFinishedOrder) {
+                        humanFinishedOrder.add(col)
                     }
+                }
+            } else {
+                // Backfill completed humans from older saves without including computers
+                for (col in finishedOrder) {
+                    val p = players.firstOrNull { it.color == col }
+                    if (p != null && !p.isComputer && col !in humanFinishedOrder) {
+                        humanFinishedOrder.add(col)
+                    }
+                }
+            }
+            // Ensure any human with all 4 tokens at progress 56 is recorded so resume never replays celebration
+            for (p in players) {
+                if (!p.isComputer && p.color !in humanFinishedOrder) {
+                    val allHome = tokens[p.color]?.all { it.progress == 56 } == true
+                    if (allHome) humanFinishedOrder.add(p.color)
                 }
             }
 
@@ -505,6 +521,7 @@ class LudoPreferences(context: Context) {
                 turnCount = root.getInt("turnCount"),
                 lastEventMessage = root.getString("lastEventMessage"),
                 finishedOrder = finishedOrder,
+                humanFinishedOrder = humanFinishedOrder,
                 tokenStationZones = derivedZones,
                 updatedAt = root.getLong("updatedAt")
             )

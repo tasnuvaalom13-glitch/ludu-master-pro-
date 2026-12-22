@@ -64,18 +64,25 @@ object LudoBoardGeometry {
     }
 
     /**
-     * Maps a shared outer-track index (0..51) to its Station Zone:
-     * [startOffset_i, startOffset_next) in normal clockwise movement order:
-     * RED: 0..12, GREEN: 13..25, YELLOW: 26..38, BLUE: 39..51.
+     * Maps a shared outer-track index (0..51) to its strictly-open Station Zone
+     * computed from each player's startOffset in normal clockwise movement order,
+     * excluding both boundary token-entry cells:
+     * RED: 1..12, GREEN: 14..25, YELLOW: 27..38, BLUE: 40..51.
+     * Token-entry cells (0, 13, 26, 39) return null.
      */
     fun getStationZoneForTrackIndex(trackIndex: Int?): PlayerColor? {
         if (trackIndex == null || trackIndex !in 0..51) return null
-        return when (trackIndex / 13) {
-            0 -> PlayerColor.RED
-            1 -> PlayerColor.GREEN
-            2 -> PlayerColor.YELLOW
-            else -> PlayerColor.BLUE
+        val ordered = PlayerColor.entries.sortedBy { it.startOffset }
+        for (i in ordered.indices) {
+            val owner = ordered[i]
+            val start = owner.startOffset
+            val nextStart = ordered[(i + 1) % ordered.size].startOffset
+            val zoneLength = (nextStart - start + 52) % 52
+            val offsetFromStart = (trackIndex - start + 52) % 52
+            if (offsetFromStart == 0) return null // Token-entry cell excluded
+            if (offsetFromStart in 1 until zoneLength) return owner
         }
+        return null
     }
 
     fun getTokenStationZone(color: PlayerColor, progress: Int): PlayerColor? {

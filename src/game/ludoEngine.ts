@@ -58,6 +58,32 @@ export function hasFinishedAllOwnTokens(
   return state.tokens[color].every((t) => t.progress === 56);
 }
 
+export function formatOrdinal(rank: number): string {
+  const n = Math.max(1, Math.floor(rank));
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+export function getHumanFinishRank(
+  state: Pick<GameState, 'players' | 'humanFinishedOrder'>,
+  color: PlayerColor
+): number | null {
+  const player = state.players.find((p) => p.color === color);
+  if (!player || player.isComputer) return null;
+  const idx = (state.humanFinishedOrder ?? []).indexOf(color);
+  return idx >= 0 ? idx + 1 : null;
+}
+
 export function getTeamTokensHomeCount(
   state: Pick<GameState, 'tokens'>,
   teamId: 1 | 2
@@ -380,6 +406,7 @@ export function createInitialGameState(
     lastEventMessage: `${randomizedPlayers[0].name} rolls first`,
     winnerColor: null,
     finishedOrder: [],
+    humanFinishedOrder: [],
     tokenStationZones: deriveTokenStationZones(tokens),
     updatedAt: Date.now(),
   };
@@ -500,7 +527,8 @@ export function getValidTokenIds(
 export function getNextActivePlayerIndex(
   state: GameState,
   fromIndex: number,
-  finishedOrder: PlayerColor[]
+  finishedOrder: PlayerColor[],
+  humanFinishedOrder: PlayerColor[] = state.humanFinishedOrder ?? []
 ): number {
   const total = state.players.length;
   if (state.mode === 'TEAM_2V2') {
@@ -509,8 +537,12 @@ export function getNextActivePlayerIndex(
   }
   for (let offset = 1; offset <= total; offset++) {
     const candidateIdx = (fromIndex + offset) % total;
-    const candidateColor = state.players[candidateIdx].color;
-    if (!finishedOrder.includes(candidateColor)) {
+    const candidate = state.players[candidateIdx];
+    const isCompletedHuman =
+      !candidate.isComputer &&
+      (humanFinishedOrder.includes(candidate.color) ||
+        hasFinishedAllOwnTokens(state, candidate.color));
+    if (!finishedOrder.includes(candidate.color) && !isCompletedHuman) {
       return candidateIdx;
     }
   }
@@ -741,6 +773,14 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
   if (!targetToken) {
     throw new Error(`Token ${tokenId} not found or not controllable by ${moverColor}`);
   }
+  const isLegalMove =
+    targetToken.progress !== 56 &&
+    (targetToken.progress === -1
+      ? diceValue === 6
+      : diceValue > 0 && targetToken.progress + diceValue <= 56);
+  if (!isLegalMove) {
+    throw new Error(`Token ${tokenId} is not a legal move for ${moverColor} with roll ${diceValue}`);
+  }
 
   const tokenColor = targetToken.color;
   const movingPartnerToken = tokenColor !== moverColor;
@@ -748,9 +788,7 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
   const wasInYard = targetToken.progress === -1;
   const oldProgress = targetToken.progress;
   const newProgress = wasInYard ? 0 : oldProgress + diceValue;
-  const prevZone =
-    state.tokenStationZones?.[tokenId] ??
-    getTokenStationZone(tokenColor, oldProgress);
+  const prevZone = getTokenStationZone(tokenColor, oldProgress);
   const { enteredZone: enteredOpponentStationZone } = detectStationZoneStep(
     tokenColor,
     oldProgress,
@@ -760,7 +798,7 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
   targetToken.progress = newProgress;
 
   const deployed = wasInYard;
-  const reachedHome = newProgress === 56;
+  const reachedHome = oldProgress < 56 && newProgress === 56;
   let capturedToken: { color: PlayerColor; id: string } | null = null;
 
   // Check captures on main outer track (0..50) if not on a safe square (never capture teammates!)
@@ -782,14 +820,8 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
     }
   }
 
-  const updatedStationZones: Record<string, PlayerColor | null> = {
-    ...(state.tokenStationZones ?? {}),
-    ...deriveTokenStationZones(updatedTokens),
-    [tokenId]: getTokenStationZone(tokenColor, newProgress),
-  };
-  if (capturedToken) {
-    updatedStationZones[capturedToken.id] = null;
-  }
+  const updatedStationZones: Record<string, PlayerColor | null> =
+    deriveTokenStationZones(updatedTokens);
 
   // Lucky 7 Offline mode bonus meter: increments by +1 on moves, +2 on captures/safe zones/6s
   const prevMeter = state.lucky7Meter?.[moverColor] ?? 0;
@@ -818,6 +850,9 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
   };
 
   const tokenOwnerHomeCount = updatedTokens[tokenColor].filter((t) => t.progress === 56).length;
+  const tokenOwner = state.players.find((p) => p.color === tokenColor);
+  const isHumanOwner = Boolean(tokenOwner && !tokenOwner.isComputer);
+
   const finishedOrder = [...state.finishedOrder];
   const tokenOwnerJustFinished =
     tokenOwnerHomeCount === 4 && !finishedOrder.includes(tokenColor);
@@ -825,16 +860,40 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
     finishedOrder.push(tokenColor);
   }
 
+  // Human-only completion ranking (strictly ignores computer players)
+  const humanFinishedOrder = [...(state.humanFinishedOrder ?? [])].filter((c) => {
+    const p = state.players.find((pl) => pl.color === c);
+    return Boolean(p && !p.isComputer);
+  });
+  let humanPlayerJustFinished: MoveOutcome['humanPlayerJustFinished'] = null;
+  if (isHumanOwner && tokenOwnerHomeCount === 4 && !humanFinishedOrder.includes(tokenColor)) {
+    humanFinishedOrder.push(tokenColor);
+    const humanRank = humanFinishedOrder.length;
+    humanPlayerJustFinished = {
+      color: tokenColor,
+      rank: humanRank,
+      name: tokenOwner!.name,
+      avatarId: tokenOwner!.avatarId,
+      customAvatarPath: tokenOwner!.customAvatarPath ?? null,
+    };
+  }
+
   const nextStats: Record<PlayerColor, PlayerStats> = {
     ...state.stats,
   };
   // Update token owner's home progress & finish order
+  const recordedHumanRank = isHumanOwner
+    ? humanFinishedOrder.indexOf(tokenColor) + 1
+    : 0;
   nextStats[tokenColor] = {
     ...nextStats[tokenColor],
     tokensHome: tokenOwnerHomeCount,
-    finishOrder: tokenOwnerJustFinished
-      ? finishedOrder.length
-      : nextStats[tokenColor].finishOrder,
+    finishOrder:
+      isHumanOwner && recordedHumanRank > 0
+        ? recordedHumanRank
+        : tokenOwnerJustFinished
+          ? finishedOrder.length
+          : nextStats[tokenColor].finishOrder,
   };
   // Credit capture to active mover
   if (capturedToken) {
@@ -843,6 +902,13 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
       captures: nextStats[moverColor].captures + 1,
     };
   }
+
+  const humanPlayers = state.players.filter((p) => !p.isComputer);
+  const allHumansFinished =
+    humanPlayers.length > 0 &&
+    humanPlayers.every((p) => humanFinishedOrder.includes(p.color));
+  const computerJustFinished =
+    tokenOwnerJustFinished && Boolean(tokenOwner && tokenOwner.isComputer);
 
   let matchFinished = false;
   let winnerColor: PlayerColor | null = null;
@@ -859,7 +925,16 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
       winningTeam = teamId;
       winnerColor = moverColor;
     }
+  } else if (computerJustFinished) {
+    // Preserve exact existing computer finishing & match-ending behavior
+    matchFinished = true;
+    winnerColor = finishedOrder[0] ?? tokenColor;
+  } else if (humanPlayers.length > 0) {
+    // Match ends for human players once ALL participating human players complete all 4 tokens
+    matchFinished = allHumansFinished;
+    winnerColor = matchFinished ? (humanFinishedOrder[0] ?? finishedOrder[0] ?? null) : null;
   } else {
+    // Pure computer match fallback preserves existing behavior
     matchFinished = finishedOrder.length >= 1;
     winnerColor = matchFinished ? finishedOrder[0] : null;
   }
@@ -867,16 +942,23 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
   const unlockedPartnerThisMove =
     !matchFinished &&
     state.mode === 'TEAM_2V2' &&
-    (state.teamControlMode ?? 'UNLOCK_PARTNER') === 'UNLOCK_PARTNER' &&
     tokenOwnerJustFinished &&
-    tokenColor === moverColor;
+    tokenColor === moverColor &&
+    ((state.teamControlMode ?? 'UNLOCK_PARTNER') === 'UNLOCK_PARTNER' ||
+      !activePlayer.isComputer);
 
   // Bonus turn on rolling 6, capturing an opponent, reaching home, or triggering Lucky 7
-  // Note: when unlocking partner control by finishing your 4th personal token, turn ends so
-  // partner control starts on your next scheduled turn.
+  // Note: completed human players in non-2v2 modes never get another turn and are skipped.
+  const activePlayerCompletedNonTeam =
+    state.mode !== 'TEAM_2V2' &&
+    !activePlayer.isComputer &&
+    (humanFinishedOrder.includes(moverColor) ||
+      updatedTokens[moverColor].every((t) => t.progress === 56));
+
   const extraTurn =
     !matchFinished &&
     !unlockedPartnerThisMove &&
+    !activePlayerCompletedNonTeam &&
     !(state.mode !== 'TEAM_2V2' && tokenOwnerJustFinished) &&
     (diceValue === 6 || capturedToken !== null || reachedHome || lucky7Triggered);
 
@@ -884,7 +966,12 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
     ? state.currentTurnIndex
     : extraTurn
       ? state.currentTurnIndex
-      : getNextActivePlayerIndex(state, state.currentTurnIndex, finishedOrder);
+      : getNextActivePlayerIndex(
+          { ...state, tokens: updatedTokens },
+          state.currentTurnIndex,
+          finishedOrder,
+          humanFinishedOrder
+        );
 
   const partnerTag = movingPartnerToken ? ` (Partner ${tokenColor})` : '';
   let eventMessage = `${activePlayer.name} moved${partnerTag} forward ${diceValue}`;
@@ -896,10 +983,13 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
   }
   if (unlockedPartnerThisMove) {
     eventMessage = `${activePlayer.name} finished all 4 tokens — Partner Control Unlocked!`;
+  } else if (humanPlayerJustFinished && !matchFinished) {
+    eventMessage = `${humanPlayerJustFinished.name} finished ${formatOrdinal(humanPlayerJustFinished.rank)}!`;
   } else if (matchFinished && state.mode === 'TEAM_2V2' && winningTeam) {
     eventMessage = `Team ${winningTeam} (${winningTeam === 1 ? 'Red & Yellow' : 'Green & Blue'}) wins!`;
   } else if (matchFinished) {
-    eventMessage = `${activePlayer.name} wins the match`;
+    const winCfg = state.players.find((p) => p.color === winnerColor) ?? activePlayer;
+    eventMessage = `${winCfg.name} wins the match`;
   } else if (diceValue === 6 && extraTurn && !capturedToken && !reachedHome && !lucky7Triggered) {
     eventMessage = `${activePlayer.name} rolled 6 — bonus roll`;
   }
@@ -921,6 +1011,7 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
     winnerColor,
     winningTeam,
     finishedOrder,
+    humanFinishedOrder,
     tokenStationZones: updatedStationZones,
     updatedAt: Date.now(),
   };
@@ -935,6 +1026,7 @@ export function executeTokenMove(state: GameState, tokenId: string): MoveOutcome
     matchFinished,
     lucky7Triggered,
     enteredOpponentStationZone,
+    humanPlayerJustFinished,
   };
 }
 
@@ -979,9 +1071,11 @@ export interface PlayerRankingEntry {
   stats: PlayerStats;
   rank: number;
   progressScore: number;
+  humanFinishRank: number | null;
 }
 
 export function getPlayerRankings(state: GameState): PlayerRankingEntry[] {
+  const humanOrder = state.humanFinishedOrder ?? [];
   const entries = state.players.map((player) => {
     const tokens = state.tokens[player.color];
     const stats = state.stats[player.color];
@@ -989,7 +1083,9 @@ export function getPlayerRankings(state: GameState): PlayerRankingEntry[] {
       (sum, t) => sum + (t.progress === -1 ? 0 : t.progress + 1),
       0
     );
-    return { player, stats, progressScore };
+    const humanIdx = !player.isComputer ? humanOrder.indexOf(player.color) : -1;
+    const humanFinishRank = humanIdx >= 0 ? humanIdx + 1 : null;
+    return { player, stats, progressScore, humanFinishRank };
   });
 
   entries.sort((a, b) => {
@@ -1000,6 +1096,13 @@ export function getPlayerRankings(state: GameState): PlayerRankingEntry[] {
     }
     if (a.player.color === state.winnerColor) return -1;
     if (b.player.color === state.winnerColor) return 1;
+    if (state.mode !== 'TEAM_2V2') {
+      const aFin = a.humanFinishRank;
+      const bFin = b.humanFinishRank;
+      if (aFin !== null && bFin !== null) return aFin - bFin;
+      if (aFin !== null) return -1;
+      if (bFin !== null) return 1;
+    }
     if (b.stats.tokensHome !== a.stats.tokensHome) {
       return b.stats.tokensHome - a.stats.tokensHome;
     }

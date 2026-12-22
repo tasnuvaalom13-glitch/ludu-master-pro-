@@ -169,18 +169,35 @@ export function getGlobalTrackIndex(color: PlayerColor, progress: number): numbe
 }
 
 /**
- * Maps a 52-cell outer track index (0..51) to its half-open Station Zone [start_i, next_start).
- * RED: 0..12, GREEN: 13..25, YELLOW: 26..38, BLUE: 39..51.
+ * Maps a 52-cell outer track index (0..51) to its strictly-open Station Zone
+ * computed from COLOR_START_OFFSET in normal clockwise movement order, excluding
+ * both boundary token-entry cells:
+ * - RED: 1..12    (after RED entry 0, before GREEN entry 13)
+ * - GREEN: 14..25 (after GREEN entry 13, before YELLOW entry 26)
+ * - YELLOW: 27..38 (after YELLOW entry 26, before BLUE entry 39)
+ * - BLUE: 40..51  (after BLUE entry 39, before RED entry 0)
+ * Token-entry cells (0, 13, 26, 39) return null.
  */
 export function getStationZoneForTrackIndex(
   trackIndex: number | null
 ): PlayerColor | null {
   if (trackIndex === null) return null;
   const idx = ((trackIndex % 52) + 52) % 52;
-  if (idx < 13) return 'RED';
-  if (idx < 26) return 'GREEN';
-  if (idx < 39) return 'YELLOW';
-  return 'BLUE';
+  const ordered = [...COLOR_ORDER].sort(
+    (a, b) => COLOR_START_OFFSET[a] - COLOR_START_OFFSET[b]
+  );
+  for (let i = 0; i < ordered.length; i++) {
+    const owner = ordered[i];
+    const start = COLOR_START_OFFSET[owner];
+    const nextStart = COLOR_START_OFFSET[ordered[(i + 1) % ordered.length]];
+    const zoneLength = (nextStart - start + 52) % 52;
+    const offsetFromStart = (idx - start + 52) % 52;
+    if (offsetFromStart === 0) return null; // Token-entry cell excluded
+    if (offsetFromStart > 0 && offsetFromStart < zoneLength) {
+      return owner;
+    }
+  }
+  return null;
 }
 
 /**

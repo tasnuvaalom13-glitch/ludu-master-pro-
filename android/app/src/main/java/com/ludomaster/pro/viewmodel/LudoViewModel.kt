@@ -20,6 +20,7 @@ import com.ludomaster.pro.domain.DiceMode
 import com.ludomaster.pro.domain.GameMode
 import com.ludomaster.pro.domain.GameSettings
 import com.ludomaster.pro.domain.GameState
+import com.ludomaster.pro.domain.HumanCompletionEvent
 import com.ludomaster.pro.domain.LudoBoardGeometry
 import com.ludomaster.pro.domain.LudoEngine
 import com.ludomaster.pro.domain.PlayerColor
@@ -124,6 +125,9 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
     private val _finishCelebration = MutableStateFlow<TokenFinishCelebration?>(null)
     val finishCelebration: StateFlow<TokenFinishCelebration?> = _finishCelebration.asStateFlow()
 
+    private val _humanCompletionBanner = MutableStateFlow<HumanCompletionEvent?>(null)
+    val humanCompletionBanner: StateFlow<HumanCompletionEvent?> = _humanCompletionBanner.asStateFlow()
+
     private val _showVictoryScreen = MutableStateFlow(false)
     val showVictoryScreen: StateFlow<Boolean> = _showVictoryScreen.asStateFlow()
 
@@ -131,6 +135,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
     val lastRewards: StateFlow<Pair<Int, Int>> = _lastRewards.asStateFlow()
 
     private val celebratedFinishTokens = mutableSetOf<String>()
+    private val celebratedHumanFinishColors = mutableSetOf<PlayerColor>()
     private var celebratedMatchWinId: String? = null
 
     private var aiJob: Job? = null
@@ -432,8 +437,16 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
                 if (tok.progress == 56) celebratedFinishTokens.add(tok.id)
             }
         }
+        celebratedHumanFinishColors.clear()
+        celebratedHumanFinishColors.addAll(state.humanFinishedOrder)
+        for (p in state.players) {
+            if (!p.isComputer && LudoEngine.hasFinishedAllOwnTokens(state, p.color)) {
+                celebratedHumanFinishColors.add(p.color)
+            }
+        }
         celebratedMatchWinId = null
         _finishCelebration.value = null
+        _humanCompletionBanner.value = null
         _showVictoryScreen.value = state.turnPhase == TurnPhase.GAME_OVER
     }
 
@@ -680,15 +693,6 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
         val startProgress = token.progress
         val targetProgress = if (startProgress == -1) 0 else startProgress + diceVal
         val enteredHomePath = startProgress <= 50 && targetProgress >= 51
-        val prevStationZone = current.tokenStationZones[tokenId]
-            ?: LudoBoardGeometry.getTokenStationZone(token.color, startProgress)
-        val (stationEntryStep, _) = LudoEngine.detectStationZoneStep(
-            tokenColor = token.color,
-            oldProgress = startProgress,
-            newProgress = targetProgress,
-            previousZone = prevStationZone
-        )
-        var stationSoundPlayedForMove = false
         val animOn = _settings.value.animationsEnabled
         val stepDelay = when {
             !animOn -> 0L
@@ -711,10 +715,6 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
                     for (step in (startProgress + 1)..targetProgress) {
                         _hopProgressOverride.value = mapOf(tokenId to step)
                         soundManager.playSfx(GameSfx.TOKEN_MOVE)
-                        if (step == stationEntryStep && !stationSoundPlayedForMove) {
-                            stationSoundPlayedForMove = true
-                            soundManager.playSfx(GameSfx.STATION_ENTRY)
-                        }
                         delay(stepDelay)
                     }
                 }
@@ -725,8 +725,7 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
 
             val outcome = LudoEngine.executeMove(current, tokenId)
 
-            if (!stationSoundPlayedForMove && outcome.enteredOpponentStationZone != null) {
-                stationSoundPlayedForMove = true
+            if (outcome.enteredOpponentStationZone != null) {
                 soundManager.playSfx(GameSfx.STATION_ENTRY)
             }
 
@@ -747,10 +746,13 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
             _animatingTokenId.value = null
 
             val isFreshFinish = outcome.reachedHome && tokenId !in celebratedFinishTokens
+            val hcEvent = outcome.humanPlayerJustFinished
+            val isFreshHumanComplete = hcEvent != null && hcEvent.color !in celebratedHumanFinishColors
+
             if (isFreshFinish) {
                 celebratedFinishTokens.add(tokenId)
                 soundManager.playSfx(GameSfx.TOKEN_FINISH)
-                if (!outcome.matchFinished) {
+                if (!outcome.matchFinished && !isFreshHumanComplete) {
                     vibrateMs(55L)
                 }
                 val ownerCfg = outcome.nextState.players.firstOrNull { it.color == token.color }
@@ -792,6 +794,27 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            if (isFreshHumanComplete && hcEvent != null) {
+                celebratedHumanFinishColors.add(hcEvent.color)
+                val bannerDelay = if (isFreshFinish && animOn) 320L else 0L
+                val soundDelay = if (isFreshFinish && animOn) 340L else 0L
+                if (!outcome.matchFinished) {
+                    vibrateMs(85L)
+                }
+                viewModelScope.launch {
+                    if (soundDelay > 0L) delay(soundDelay)
+                    soundManager.playSfx(GameSfx.HUMAN_COMPLETE)
+                }
+                viewModelScope.launch {
+                    if (bannerDelay > 0L) delay(bannerDelay)
+                    _humanCompletionBanner.value = hcEvent
+                    delay(if (animOn) 2350L else 1500L)
+                    if (_humanCompletionBanner.value?.color == hcEvent.color) {
+                        _humanCompletionBanner.value = null
+                    }
+                }
+            }
+
             if (outcome.matchFinished) {
                 if (celebratedMatchWinId != current.matchId) {
                     celebratedMatchWinId = current.matchId
@@ -814,18 +837,37 @@ class LudoViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     handleMatchCompletedRewards(outcome.nextState, humanWon, winnerConfig)
                     viewModelScope.launch {
-                        if (isFreshFinish && animOn) delay(460L)
+                        val winAudioDelay = when {
+                            isFreshHumanComplete && animOn -> 920L
+                            isFreshFinish && animOn -> 460L
+                            else -> 0L
+                        }
+                        if (winAudioDelay > 0L) delay(winAudioDelay)
                         soundManager.playSfx(if (humanWon) GameSfx.WIN_CELEBRATION else GameSfx.LOSE_GAME)
                     }
                 }
                 commitState(outcome.nextState)
                 viewModelScope.launch {
-                    delay(if (animOn) (if (isFreshFinish) 1350L else 850L) else 180L)
+                    val endDelay = if (animOn) {
+                        when {
+                            isFreshHumanComplete -> 1950L
+                            isFreshFinish -> 1350L
+                            else -> 850L
+                        }
+                    } else 220L
+                    delay(endDelay)
                     _showVictoryScreen.value = true
                 }
             } else {
                 if (outcome.nextState.currentTurnIndex != current.currentTurnIndex) {
-                    soundManager.playSfx(GameSfx.TURN_NOTIFY)
+                    if (isFreshHumanComplete && animOn) {
+                        viewModelScope.launch {
+                            delay(780L)
+                            soundManager.playSfx(GameSfx.TURN_NOTIFY)
+                        }
+                    } else {
+                        soundManager.playSfx(GameSfx.TURN_NOTIFY)
+                    }
                 }
                 commitState(outcome.nextState)
                 scheduleAiIfNeeded()

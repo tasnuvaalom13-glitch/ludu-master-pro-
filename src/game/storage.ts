@@ -32,6 +32,7 @@ export const SOUND_CATEGORIES: SoundCategoryId[] = [
   'tokenCapture',
   'safeZone',
   'stationEntry',
+  'humanPlayerComplete',
   'turnNotify',
   'victory',
   'backgroundMusic',
@@ -330,11 +331,42 @@ export function loadSavedMatch(): GameState | null {
       customAvatarPath: p.customAvatarPath ?? null,
       playerId: p.playerId ?? `player_${p.color.toLowerCase()}`,
     }));
+    const finishedOrder = Array.isArray(parsed.finishedOrder) ? parsed.finishedOrder : [];
+    const humanColorSet = new Set(
+      sanitizedPlayers.filter((p) => !p.isComputer).map((p) => p.color)
+    );
+    const savedHumanFinished = Array.isArray(parsed.humanFinishedOrder)
+      ? parsed.humanFinishedOrder.filter((c) => humanColorSet.has(c))
+      : [];
+    const normalizedHumanFinished: PlayerColor[] = [];
+    for (const c of savedHumanFinished) {
+      if (!normalizedHumanFinished.includes(c)) normalizedHumanFinished.push(c);
+    }
+    // Backfill completed humans from older saves in finishedOrder order first
+    for (const c of finishedOrder) {
+      if (humanColorSet.has(c) && !normalizedHumanFinished.includes(c)) {
+        normalizedHumanFinished.push(c);
+      }
+    }
+    // Also detect any human who already has all 4 tokens home in older saves
+    for (const p of sanitizedPlayers) {
+      if (
+        !p.isComputer &&
+        !normalizedHumanFinished.includes(p.color) &&
+        parsed.tokens?.[p.color]?.length === 4 &&
+        parsed.tokens[p.color].every((t) => t.progress === 56)
+      ) {
+        normalizedHumanFinished.push(p.color);
+      }
+    }
+
     return {
       ...parsed,
       players: sanitizedPlayers,
       turnPhase: normalizedPhase,
       difficulty: normalizeDifficulty(parsed.difficulty),
+      finishedOrder,
+      humanFinishedOrder: normalizedHumanFinished,
       missCounters: parsed.missCounters ?? {
         RED: 0,
         GREEN: 0,
@@ -349,10 +381,9 @@ export function loadSavedMatch(): GameState | null {
       },
       lucky7BonusCoinsEarned: parsed.lucky7BonusCoinsEarned ?? 0,
       recommendedTokenId: parsed.recommendedTokenId ?? null,
-      tokenStationZones: {
-        ...(parsed.tokens ? deriveTokenStationZones(parsed.tokens) : {}),
-        ...(parsed.tokenStationZones ?? {}),
-      },
+      tokenStationZones: parsed.tokens
+        ? deriveTokenStationZones(parsed.tokens)
+        : {},
     };
   } catch {
     return null;

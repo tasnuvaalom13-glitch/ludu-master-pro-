@@ -102,6 +102,10 @@ fun WinnerScreen(
     val winningTeamPlayers = if (isTeamWin) {
         rankings.filter { LudoEngine.getTeamId(it.player.color) == finalState.winningTeam }
     } else emptyList()
+    val topHumanEntry = if (!isTeamWin) {
+        rankings.firstOrNull { !it.player.isComputer && it.humanFinishRank != null }
+            ?: rankings.firstOrNull { !it.player.isComputer }
+    } else null
 
     val confettiList = remember {
         val rng = Random(42)
@@ -345,41 +349,76 @@ fun WinnerScreen(
 
                     rankings.forEach { entry ->
                         val rowColor = LudoPalette.colorFor(entry.player.color)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        val isTopHuman = !isTeamWin && topHumanEntry != null && entry.player.color == topHumanEntry.player.color
+                        val showHumanFinishBadge = !entry.player.isComputer && entry.humanFinishRank != null
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isTopHuman) LudoPalette.GoldAccent.copy(alpha = 0.14f) else Color.Transparent,
+                            border = if (isTopHuman) BorderStroke(1.dp, LudoPalette.GoldAccent.copy(alpha = 0.48f)) else null
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("#${entry.rank}", color = LudoPalette.GoldAccent, style = MaterialTheme.typography.titleMedium)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("#${entry.rank}", color = LudoPalette.GoldAccent, style = MaterialTheme.typography.titleMedium)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    AvatarBadge(
+                                        avatarId = entry.player.avatarId,
+                                        sizeDp = 28,
+                                        customAvatarPath = entry.player.customAvatarPath,
+                                        borderColor = rowColor
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            val teamTag = if (finalState.mode == GameMode.TEAM_2V2) {
+                                                " (T${LudoEngine.getTeamId(entry.player.color)})"
+                                            } else ""
+                                            Text(
+                                                text = "${entry.player.name}$teamTag",
+                                                color = LudoPalette.TextPrimary,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            if (showHumanFinishBadge && entry.humanFinishRank != null) {
+                                                Text(
+                                                    text = LudoEngine.formatOrdinal(entry.humanFinishRank),
+                                                    color = Color(0xFFFEF08A),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        if (isTopHuman) {
+                                            Text(
+                                                text = "Top Human Player",
+                                                color = LudoPalette.GoldAccent,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                AvatarBadge(
-                                    avatarId = entry.player.avatarId,
-                                    sizeDp = 28,
-                                    customAvatarPath = entry.player.customAvatarPath,
-                                    borderColor = rowColor
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                val teamTag = if (finalState.mode == GameMode.TEAM_2V2) {
-                                    " (T${LudoEngine.getTeamId(entry.player.color)})"
-                                } else ""
                                 Text(
-                                    text = "${entry.player.name}$teamTag",
-                                    color = LudoPalette.TextPrimary,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = "${entry.stats.tokensHome}/4 Home · ${entry.stats.captures} Cap",
+                                    color = LudoPalette.TextMuted,
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "${entry.stats.tokensHome}/4 Home · ${entry.stats.captures} Cap",
-                                color = LudoPalette.TextMuted,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
                         }
                     }
 

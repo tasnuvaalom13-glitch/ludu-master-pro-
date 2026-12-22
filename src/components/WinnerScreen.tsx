@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Coins, Crown, Home, RotateCcw, Sparkles, Trophy } from 'lucide-react';
+import { Award, Coins, Crown, Home, RotateCcw, Sparkles, Trophy } from 'lucide-react';
 import { COLOR_META } from '../game/boardGeometry';
-import { getPlayerRankings, getTeamId } from '../game/ludoEngine';
+import { formatOrdinal, getPlayerRankings, getTeamId } from '../game/ludoEngine';
 import type { GameState } from '../game/types';
 import { PlayerAvatar } from './PlayerAvatar';
 
@@ -33,6 +33,11 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({
   const winningTeamPlayers = isTeamWin
     ? rankings.filter((r) => getTeamId(r.player.color) === finalState.winningTeam)
     : [];
+  const topHumanEntry = !isTeamWin
+    ? rankings.find((r) => !r.player.isComputer && r.humanFinishRank !== null) ??
+      rankings.find((r) => !r.player.isComputer) ??
+      null
+    : null;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -309,15 +314,26 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({
         </div>
 
         {/* Rankings Table */}
-        <div className="flex flex-col divide-y divide-white/10 rounded-2xl bg-[#101C36]/90 border border-white/15 px-4">
+        <div className="flex flex-col gap-1.5 rounded-2xl bg-[#101C36]/90 border border-white/15 p-3">
           {rankings.map((entry) => {
             const meta = COLOR_META[entry.player.color];
+            const isTopHuman = Boolean(
+              !isTeamWin &&
+                topHumanEntry &&
+                entry.player.color === topHumanEntry.player.color
+            );
+            const showHumanFinishBadge =
+              !entry.player.isComputer && entry.humanFinishRank !== null;
             return (
               <div
                 key={entry.player.color}
-                className="py-3 flex items-center justify-between gap-3"
+                className={`px-2.5 py-2.5 rounded-xl flex items-center justify-between gap-2.5 border ${
+                  isTopHuman
+                    ? 'bg-[#F4C45E]/12 border-[#F4C45E]/45'
+                    : 'bg-white/[0.02] border-transparent'
+                }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <span className="font-mono-num text-sm font-bold text-[#F4C45E] w-6 shrink-0">
                     #{entry.rank}
                   </span>
@@ -325,20 +341,35 @@ export const WinnerScreen: React.FC<WinnerScreenProps> = ({
                     avatarId={entry.player.avatarId ?? 0}
                     customAvatarUrl={entry.player.customAvatarPath}
                     size="sm"
-                    className="!w-8 !h-8"
+                    className="!w-8 !h-8 shrink-0"
                   />
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/40"
                     style={{ backgroundColor: meta.primary }}
                   />
-                  <span className="font-semibold text-sm text-white truncate">
-                    {entry.player.name}
-                    {finalState.mode === 'TEAM_2V2' && (
-                      <span className="ml-1.5 text-[10px] font-mono-num text-[#F4C45E]">
-                        T{getTeamId(entry.player.color)}
+                  <div className="min-w-0 flex flex-col">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-semibold text-sm text-white truncate">
+                        {entry.player.name}
+                      </span>
+                      {finalState.mode === 'TEAM_2V2' && (
+                        <span className="text-[10px] font-mono-num font-bold text-[#F4C45E] shrink-0">
+                          T{getTeamId(entry.player.color)}
+                        </span>
+                      )}
+                      {showHumanFinishBadge && entry.humanFinishRank !== null && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-[#FEF08A] whitespace-nowrap shrink-0">
+                          <Award className="w-3 h-3 text-[#F4C45E]" />
+                          {formatOrdinal(entry.humanFinishRank)}
+                        </span>
+                      )}
+                    </div>
+                    {isTopHuman && (
+                      <span className="text-[10px] font-semibold text-[#F4C45E]/90 leading-tight">
+                        Top Human Player
                       </span>
                     )}
-                  </span>
+                  </div>
                 </div>
                 <div className="text-xs text-slate-300 font-mono-num whitespace-nowrap shrink-0">
                   {entry.stats.tokensHome}/4 Home · {entry.stats.captures} Cap · {entry.stats.sixesRolled} Sixes

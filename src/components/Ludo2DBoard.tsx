@@ -369,6 +369,11 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
       {YARD_DEFS.map(({ color, x, y }) => {
         const spec = STUDIO_PALETTE[color];
         const isTurn = activePlayer.color === color;
+        const isControllingPartnerYard =
+          gameState.mode === 'TEAM_2V2' &&
+          !isTurn &&
+          controllableSet.has(color) &&
+          gameState.tokens[activePlayer.color].every((t) => t.progress === 56);
         const slots = YARD_SLOT_COORDS[color];
         return (
           <g key={color}>
@@ -389,8 +394,8 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
               height={5.91}
               rx={0.36}
               fill={`url(#yardSlab${color})`}
-              stroke={isTurn ? '#F4C45E' : spec.outline}
-              strokeWidth={isTurn ? 0.13 : 0.055}
+              stroke={isTurn ? '#F4C45E' : isControllingPartnerYard ? '#5EEAD4' : spec.outline}
+              strokeWidth={isTurn || isControllingPartnerYard ? 0.13 : 0.055}
             />
             {/* Subtle Glossy Corner Reflection */}
             <path
@@ -406,7 +411,13 @@ export const Ludo2DBoard: React.FC<Ludo2DBoardProps> = ({
               height={5.72}
               rx={0.28}
               fill="none"
-              stroke={isTurn ? 'rgba(254,240,138,0.58)' : 'rgba(255,255,255,0.34)'}
+              stroke={
+                isTurn
+                  ? 'rgba(254,240,138,0.58)'
+                  : isControllingPartnerYard
+                    ? 'rgba(94,234,212,0.58)'
+                    : 'rgba(255,255,255,0.34)'
+              }
               strokeWidth={0.042}
             />
             {/* Raised Ivory Token Courtyard Platform */}

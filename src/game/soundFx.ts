@@ -20,6 +20,7 @@ type SfxKey =
   | 'safeZone'
   | 'stationEntry'
   | 'tokenFinish'
+  | 'humanPlayerComplete'
   | 'turnNotify'
   | 'winCelebration'
   | 'loseGame';
@@ -36,6 +37,7 @@ const COOLDOWN_MS: Record<SfxKey, number> = {
   safeZone: 150,
   stationEntry: 150,
   tokenFinish: 220,
+  humanPlayerComplete: 600,
   turnNotify: 180,
   winCelebration: 700,
   loseGame: 700,
@@ -49,6 +51,7 @@ const SFX_TO_CATEGORY: Partial<Record<SfxKey, SoundCategoryId>> = {
   tokenCapture: 'tokenCapture',
   safeZone: 'safeZone',
   stationEntry: 'stationEntry',
+  humanPlayerComplete: 'humanPlayerComplete',
   turnNotify: 'turnNotify',
   winCelebration: 'victory',
 };
@@ -546,6 +549,33 @@ class WebSoundManager {
         });
         break;
       }
+      case 'humanPlayerComplete': {
+        this.stopSfxKey('tokenMove');
+        this.stopSfxKey('turnNotify');
+        // Distinct rising celebratory flourish (richer than single tokenFinish, separate from full winCelebration)
+        const flourishNotes =
+          preset === 'modern'
+            ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+            : preset === 'premium'
+              ? [440.0, 554.37, 659.25, 880.0, 1108.73]
+              : [493.88, 622.25, 739.99, 987.77, 1244.51];
+        flourishNotes.forEach((f, idx) => {
+          this.scheduleTone(
+            key,
+            f,
+            idx === flourishNotes.length - 1 ? 0.42 : 0.16,
+            preset === 'modern' ? 'sine' : 'triangle',
+            idx === flourishNotes.length - 1 ? 0.16 : 0.13,
+            idx * 0.08,
+            undefined,
+            catVol
+          );
+        });
+        const topDelay = (flourishNotes.length - 1) * 0.08;
+        this.scheduleTone(key, flourishNotes[0], 0.38, 'sine', 0.09, topDelay, undefined, catVol);
+        this.scheduleTone(key, flourishNotes[2], 0.38, 'sine', 0.08, topDelay, undefined, catVol);
+        break;
+      }
       case 'turnNotify': {
         if (preset === 'modern') {
           this.scheduleTone(key, 587.33, 0.1, 'sine', 0.1, 0, undefined, catVol);
@@ -634,6 +664,9 @@ class WebSoundManager {
   }
   tokenFinish() {
     this.playSfxByCategory('tokenFinish', true);
+  }
+  humanPlayerComplete() {
+    this.playSfxByCategory('humanPlayerComplete', true);
   }
   turnNotify() {
     this.playSfxByCategory('turnNotify', true);

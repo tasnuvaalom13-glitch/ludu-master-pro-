@@ -299,6 +299,8 @@ fun Ludo2DBoard(
                 .fillMaxSize()
                 .pointerInput(
                     gameState.matchId,
+                    gameState.currentTurnIndex,
+                    activePlayer.isComputer,
                     gameState.turnPhase,
                     gameState.validTokenIds,
                     isRolling,
@@ -585,6 +587,11 @@ fun Ludo2DBoard(
                 val yardSize = cell * 5.91f
                 val spec = studioColorFor(color)
                 val isCurrentTurn = activePlayer.color == color
+                val isControllingPartnerYard =
+                    gameState.mode == GameMode.TEAM_2V2 &&
+                        !isCurrentTurn &&
+                        color in controllableColors &&
+                        (gameState.tokens[activePlayer.color]?.all { it.progress == 56 } == true)
 
                 // Slab drop shadow
                 drawRoundRect(
@@ -615,15 +622,23 @@ fun Ludo2DBoard(
                     cornerRadius = CornerRadius(cell * 0.34f, cell * 0.34f)
                 )
                 drawRoundRect(
-                    color = if (isCurrentTurn) LudoPalette.GoldAccent else spec.outline,
+                    color = when {
+                        isCurrentTurn -> LudoPalette.GoldAccent
+                        isControllingPartnerYard -> Color(0xFF5EEAD4)
+                        else -> spec.outline
+                    },
                     topLeft = Offset(x, y),
                     size = Size(yardSize, yardSize),
                     cornerRadius = CornerRadius(cell * 0.34f, cell * 0.34f),
-                    style = Stroke(width = if (isCurrentTurn) cell * 0.115f else cell * 0.055f)
+                    style = Stroke(width = if (isCurrentTurn || isControllingPartnerYard) cell * 0.115f else cell * 0.055f)
                 )
                 // Inner bevel rim
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.32f),
+                    color = when {
+                        isCurrentTurn -> Color(0xFFFEF08A).copy(alpha = 0.58f)
+                        isControllingPartnerYard -> Color(0xFF5EEAD4).copy(alpha = 0.58f)
+                        else -> Color.White.copy(alpha = 0.32f)
+                    },
                     topLeft = Offset(x + cell * 0.1f, y + cell * 0.1f),
                     size = Size(yardSize - cell * 0.2f, yardSize - cell * 0.2f),
                     cornerRadius = CornerRadius(cell * 0.26f, cell * 0.26f),

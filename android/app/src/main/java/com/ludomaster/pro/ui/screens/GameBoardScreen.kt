@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.ludomaster.pro.domain.GameMode
 import com.ludomaster.pro.domain.GameSettings
 import com.ludomaster.pro.domain.GameState
+import com.ludomaster.pro.domain.HumanCompletionEvent
 import com.ludomaster.pro.domain.LudoEngine
 import com.ludomaster.pro.domain.PlayerColor
 import com.ludomaster.pro.domain.PlayerConfig
@@ -89,6 +91,7 @@ fun GameBoardScreen(
     arrivalTokenId: String? = null,
     landingTokenId: String? = null,
     finishCelebration: TokenFinishCelebration? = null,
+    humanCompletionBanner: HumanCompletionEvent? = null,
     onRollDice: () -> Unit,
     onMoveToken: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -211,8 +214,8 @@ fun GameBoardScreen(
                     } else null,
                     lucky7MeterValue = if (gameState.mode == GameMode.LUCKY_7) (gameState.lucky7Meter[PlayerColor.RED] ?: 0) else null,
                     partnerUnlocked = gameState.mode == GameMode.TEAM_2V2 &&
-                        (gameState.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER &&
                         LudoEngine.hasFinishedAllOwnTokens(gameState, PlayerColor.RED),
+                    humanFinishRank = LudoEngine.getHumanFinishRank(gameState, PlayerColor.RED),
                     isActiveTurn = activePlayer.color == PlayerColor.RED,
                     turnPhase = gameState.turnPhase,
                     diceValue = gameState.diceValue,
@@ -237,8 +240,8 @@ fun GameBoardScreen(
                     } else null,
                     lucky7MeterValue = if (gameState.mode == GameMode.LUCKY_7) (gameState.lucky7Meter[PlayerColor.GREEN] ?: 0) else null,
                     partnerUnlocked = gameState.mode == GameMode.TEAM_2V2 &&
-                        (gameState.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER &&
                         LudoEngine.hasFinishedAllOwnTokens(gameState, PlayerColor.GREEN),
+                    humanFinishRank = LudoEngine.getHumanFinishRank(gameState, PlayerColor.GREEN),
                     isActiveTurn = activePlayer.color == PlayerColor.GREEN,
                     turnPhase = gameState.turnPhase,
                     diceValue = gameState.diceValue,
@@ -284,6 +287,20 @@ fun GameBoardScreen(
                     .align(Alignment.TopCenter)
                     .padding(top = 8.dp, start = 14.dp, end = 14.dp)
             )
+
+            // Non-blocking Floating Human Player Completion Rank Celebration Banner
+            HumanCompletionBanner(
+                event = humanCompletionBanner,
+                isTeamMode = gameState.mode == GameMode.TEAM_2V2 && gameState.turnPhase != TurnPhase.GAME_OVER,
+                isFullControl = gameState.teamControlMode == TeamControlMode.FULL_CONTROL,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(
+                        top = if (finishCelebration != null) 72.dp else 8.dp,
+                        start = 14.dp,
+                        end = 14.dp
+                    )
+            )
         }
 
         // BOTTOM CORNERS: BOTTOM LEFT (BLUE) & BOTTOM RIGHT (YELLOW)
@@ -301,8 +318,8 @@ fun GameBoardScreen(
                     } else null,
                     lucky7MeterValue = if (gameState.mode == GameMode.LUCKY_7) (gameState.lucky7Meter[PlayerColor.BLUE] ?: 0) else null,
                     partnerUnlocked = gameState.mode == GameMode.TEAM_2V2 &&
-                        (gameState.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER &&
                         LudoEngine.hasFinishedAllOwnTokens(gameState, PlayerColor.BLUE),
+                    humanFinishRank = LudoEngine.getHumanFinishRank(gameState, PlayerColor.BLUE),
                     isActiveTurn = activePlayer.color == PlayerColor.BLUE,
                     turnPhase = gameState.turnPhase,
                     diceValue = gameState.diceValue,
@@ -327,8 +344,8 @@ fun GameBoardScreen(
                     } else null,
                     lucky7MeterValue = if (gameState.mode == GameMode.LUCKY_7) (gameState.lucky7Meter[PlayerColor.YELLOW] ?: 0) else null,
                     partnerUnlocked = gameState.mode == GameMode.TEAM_2V2 &&
-                        (gameState.teamControlMode ?: TeamControlMode.UNLOCK_PARTNER) == TeamControlMode.UNLOCK_PARTNER &&
                         LudoEngine.hasFinishedAllOwnTokens(gameState, PlayerColor.YELLOW),
+                    humanFinishRank = LudoEngine.getHumanFinishRank(gameState, PlayerColor.YELLOW),
                     isActiveTurn = activePlayer.color == PlayerColor.YELLOW,
                     turnPhase = gameState.turnPhase,
                     diceValue = gameState.diceValue,
@@ -450,12 +467,96 @@ private fun TokenFinishBanner(
 }
 
 @Composable
+private fun HumanCompletionBanner(
+    event: HumanCompletionEvent?,
+    isTeamMode: Boolean,
+    isFullControl: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    var lastEvent by remember { mutableStateOf(event) }
+    if (event != null) {
+        lastEvent = event
+    }
+    val displayEvent = event ?: lastEvent
+
+    androidx.compose.animation.AnimatedVisibility(
+        visible = event != null,
+        enter = fadeIn(tween(180)) + slideInVertically(tween(240)) { -it / 2 } + scaleIn(initialScale = 0.9f),
+        exit = fadeOut(tween(240)),
+        label = "humanCompletionBanner",
+        modifier = modifier
+    ) {
+        displayEvent?.let { hc ->
+            val tokenCol = LudoPalette.colorFor(hc.color)
+            val ordinal = LudoEngine.formatOrdinal(hc.rank).uppercase()
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xF51A2F5A),
+                border = BorderStroke(2.dp, Color(0xFFFEF08A)),
+                shadowElevation = 12.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        AvatarBadge(
+                            avatarId = hc.avatarId,
+                            sizeDp = 36,
+                            customAvatarPath = hc.customAvatarPath,
+                            borderColor = tokenCol
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(17.dp)
+                                .clip(CircleShape)
+                                .background(tokenCol),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = "$ordinal PLACE!",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFFEF08A)
+                        )
+                        val teamTag = when {
+                            isTeamMode && isFullControl -> " · Partner tokens active"
+                            isTeamMode -> " · Partner unlocked"
+                            else -> ""
+                        }
+                        Text(
+                            text = "${hc.name} finished all 4 tokens$teamTag",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = LudoPalette.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CornerPlayerPanel(
     player: PlayerConfig,
     stats: PlayerStats,
     teamSummary: String? = null,
     lucky7MeterValue: Int? = null,
     partnerUnlocked: Boolean = false,
+    humanFinishRank: Int? = null,
     isActiveTurn: Boolean,
     turnPhase: TurnPhase,
     diceValue: Int?,
@@ -582,6 +683,8 @@ private fun CornerPlayerPanel(
                         val turnLabel = when {
                             isRolling -> "ROLLING"
                             player.isComputer -> "THINKING"
+                            partnerUnlocked && turnPhase == TurnPhase.WAITING_MOVE -> "PICK PARTNER"
+                            partnerUnlocked -> "PARTNER ROLL"
                             turnPhase == TurnPhase.WAITING_MOVE -> "PICK PAWN"
                             else -> "YOUR ROLL"
                         }
@@ -590,6 +693,22 @@ private fun CornerPlayerPanel(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFFFEF08A),
+                            maxLines = 1
+                        )
+                    } else if (humanFinishRank != null && partnerUnlocked) {
+                        Text(
+                            text = "${LudoEngine.formatOrdinal(humanFinishRank).uppercase()} · Partner",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = LudoPalette.GoldAccent,
+                            maxLines = 1
+                        )
+                    } else if (humanFinishRank != null) {
+                        Text(
+                            text = "${LudoEngine.formatOrdinal(humanFinishRank).uppercase()} DONE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = LudoPalette.GoldAccent,
                             maxLines = 1
                         )
                     } else if (partnerUnlocked) {

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -502,6 +503,7 @@ private fun iconForCategory(category: SoundCategory): ImageVector = when (catego
     SoundCategory.SAFE_ZONE -> Icons.Default.Shield
     SoundCategory.STATION_ENTRY -> Icons.Default.Flag
     SoundCategory.TURN_NOTIFY -> Icons.Default.NotificationsActive
+    SoundCategory.HUMAN_COMPLETE -> Icons.Default.Star
     SoundCategory.VICTORY -> Icons.Default.EmojiEvents
     SoundCategory.BACKGROUND_MUSIC -> Icons.Default.MusicNote
 }

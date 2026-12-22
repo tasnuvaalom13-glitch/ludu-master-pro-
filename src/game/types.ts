@@ -81,6 +81,7 @@ export type SoundCategoryId =
   | 'tokenCapture'
   | 'safeZone'
   | 'stationEntry'
+  | 'humanPlayerComplete'
   | 'turnNotify'
   | 'victory'
   | 'backgroundMusic';
@@ -180,8 +181,17 @@ export interface GameState {
   lastEventMessage: string;
   winnerColor: PlayerColor | null;
   finishedOrder: PlayerColor[];
+  humanFinishedOrder?: PlayerColor[];
   tokenStationZones?: Record<string, PlayerColor | null>;
   updatedAt: number;
+}
+
+export interface HumanCompletionEvent {
+  color: PlayerColor;
+  rank: number;
+  name: string;
+  avatarId?: number;
+  customAvatarPath?: string | null;
 }
 
 export interface MoveOutcome {
@@ -194,4 +204,5 @@ export interface MoveOutcome {
   matchFinished: boolean;
   lucky7Triggered: boolean;
   enteredOpponentStationZone: PlayerColor | null;
+  humanPlayerJustFinished: HumanCompletionEvent | null;
 }

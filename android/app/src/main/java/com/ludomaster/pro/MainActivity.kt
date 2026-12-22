@@ -78,6 +78,7 @@ fun LudoMasterApp(vm: LudoViewModel = viewModel()) {
     val arrivalTokenId by vm.arrivalTokenId.collectAsState()
     val landingTokenId by vm.landingTokenId.collectAsState()
     val finishCelebration by vm.finishCelebration.collectAsState()
+    val humanCompletionBanner by vm.humanCompletionBanner.collectAsState()
     val showVictoryScreen by vm.showVictoryScreen.collectAsState()
     val lastRewards by vm.lastRewards.collectAsState()
 
@@ -385,6 +386,7 @@ fun LudoMasterApp(vm: LudoViewModel = viewModel()) {
                         arrivalTokenId = arrivalTokenId,
                         landingTokenId = landingTokenId,
                         finishCelebration = finishCelebration,
+                        humanCompletionBanner = humanCompletionBanner,
                         onRollDice = { vm.rollDice() },
                         onMoveToken = { vm.moveToken(it) },
                         onOpenSettings = {

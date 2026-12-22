@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Award,
   Bell,
   Dices,
   FileAudio,
@@ -92,6 +93,12 @@ const CATEGORY_META: Array<{
     title: 'Player Turn Sound',
     subtitle: 'Alert when control passes to a player',
     icon: Bell,
+  },
+  {
+    id: 'humanPlayerComplete',
+    title: 'Player Finish Sound',
+    subtitle: 'Celebration when a human player finishes all 4 tokens',
+    icon: Award,
   },
   {
     id: 'victory',

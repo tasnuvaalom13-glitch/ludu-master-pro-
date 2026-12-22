@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Award,
   BookOpen,
   Bot,
   Crown,
@@ -15,13 +16,13 @@ import {
   COLOR_META,
   COLOR_ORDER,
   getTokenBoardCoord,
-  getTokenStationZone,
 } from '../game/boardGeometry';
 import {
   applyDiceRoll,
-  detectStationZoneStep,
   executeTokenMove,
+  formatOrdinal,
   getControllableColors,
+  getHumanFinishRank,
   getSixProbability,
   getTeamId,
   getTeamTokensHomeCount,
@@ -31,7 +32,13 @@ import {
   rollProgressiveDie,
 } from '../game/ludoEngine';
 import { soundFx } from '../game/soundFx';
-import type { GameSettings, GameState, PlayerColor, PlayerConfig } from '../game/types';
+import type {
+  GameSettings,
+  GameState,
+  HumanCompletionEvent,
+  PlayerColor,
+  PlayerConfig,
+} from '../game/types';
 import { DiceWidget } from './DiceWidget';
 import {
   Ludo2DBoard,
@@ -71,6 +78,7 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
   const [capturingEffect, setCapturingEffect] = useState<CaptureEffect | null>(null);
   const [arrivalEffect, setArrivalEffect] = useState<ArrivalEffect | null>(null);
   const [finishCelebration, setFinishCelebration] = useState<TokenFinishCelebration | null>(null);
+  const [humanCompletionBanner, setHumanCompletionBanner] = useState<HumanCompletionEvent | null>(null);
   const [landingTokenId, setLandingTokenId] = useState<string | null>(null);
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
@@ -82,8 +90,10 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
   settingsRef.current = settings;
   const timersRef = useRef<number[]>([]);
   const celebratedFinishTokensRef = useRef<Set<string>>(new Set());
+  const celebratedHumanFinishColorsRef = useRef<Set<PlayerColor>>(new Set());
   const celebratedMatchWinRef = useRef<string | null>(null);
   const lastMatchIdRef = useRef<string | null>(null);
+  const moveInFlightRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (lastMatchIdRef.current !== gameState.matchId) {
@@ -96,12 +106,23 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
         }
       }
       celebratedFinishTokensRef.current = preFinished;
+
+      const preCompletedHumans = new Set<PlayerColor>(gameState.humanFinishedOrder ?? []);
+      for (const p of gameState.players) {
+        if (!p.isComputer && hasFinishedAllOwnTokens(gameState, p.color)) {
+          preCompletedHumans.add(p.color);
+        }
+      }
+      celebratedHumanFinishColorsRef.current = preCompletedHumans;
+
       setFinishCelebration(null);
+      setHumanCompletionBanner(null);
       setArrivalEffect(null);
       setCapturingEffect(null);
       setCelebrating(false);
+      moveInFlightRef.current = null;
     }
-  }, [gameState.matchId, gameState.tokens]);
+  }, [gameState]);
 
   const triggerVibration = useCallback((pattern: number | number[]) => {
     if (!settingsRef.current.vibrationEnabled) return;
@@ -148,7 +169,8 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
         current.turnPhase !== 'WAITING_MOVE' ||
         current.diceValue === null ||
         rolling ||
-        animatingTokenId !== null
+        animatingTokenId !== null ||
+        moveInFlightRef.current !== null
       ) {
         return;
       }
@@ -174,31 +196,21 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
       const startProgress = token.progress;
       const targetProgress = startProgress === -1 ? 0 : startProgress + diceVal;
       const enteredHomePath = startProgress <= 50 && targetProgress >= 51;
-      const prevStationZone =
-        current.tokenStationZones?.[tokenId] ??
-        getTokenStationZone(token.color, startProgress);
-      const { entryStep: stationEntryStep } = detectStationZoneStep(
-        token.color,
-        startProgress,
-        targetProgress,
-        prevStationZone
-      );
-      let stationSoundPlayed = false;
       const animOn = settingsRef.current.animationsEnabled;
       const stepDelay = !animOn ? 15 : settingsRef.current.aiSpeed === 'FAST' ? 75 : 110;
 
       const playOutcomeFeedback = (
         outcome: ReturnType<typeof executeTokenMove>,
-        isFreshFinish: boolean
+        isFreshFinish: boolean,
+        isFreshHumanComplete: boolean
       ) => {
-        if (!stationSoundPlayed && outcome.enteredOpponentStationZone !== null) {
-          stationSoundPlayed = true;
+        if (outcome.enteredOpponentStationZone !== null) {
           soundFx.stationEntry();
         }
 
         if (isFreshFinish) {
           soundFx.tokenFinish();
-          if (!outcome.matchFinished) {
+          if (!outcome.matchFinished && !isFreshHumanComplete) {
             triggerVibration([35, 25, 55]);
           }
         } else if (outcome.capturedToken) {
@@ -206,6 +218,16 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
           triggerVibration([40, 30, 60]);
         } else if (outcome.landedOnSafeSquare && !outcome.deployed) {
           soundFx.safeZone();
+        }
+
+        if (isFreshHumanComplete) {
+          const humanCompleteDelay = isFreshFinish && animOn ? 340 : 0;
+          registerTimeout(() => {
+            soundFx.humanPlayerComplete();
+          }, humanCompleteDelay);
+          if (!outcome.matchFinished) {
+            triggerVibration([55, 35, 85]);
+          }
         }
 
         if (outcome.matchFinished && celebratedMatchWinRef.current !== current.matchId) {
@@ -228,13 +250,24 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
               : winnerCfg
                 ? !winnerCfg.isComputer
                 : true);
-          const winAudioDelay = isFreshFinish && animOn ? 460 : 0;
+          const winAudioDelay =
+            isFreshHumanComplete && animOn
+              ? 820
+              : isFreshFinish && animOn
+                ? 460
+                : 0;
           registerTimeout(() => {
             if (humanWon) soundFx.winCelebration();
             else soundFx.loseGame();
           }, winAudioDelay);
         } else if (!outcome.matchFinished && outcome.nextState.currentTurnIndex !== current.currentTurnIndex) {
-          soundFx.turnNotify();
+          if (isFreshHumanComplete && animOn) {
+            registerTimeout(() => {
+              soundFx.turnNotify();
+            }, 780);
+          } else {
+            soundFx.turnNotify();
+          }
         }
       };
 
@@ -243,6 +276,7 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
         setHopProgressOverride({});
         setSelectedTokenId(null);
         setAnimatingTokenId(null);
+        moveInFlightRef.current = null;
 
         const isFreshFinish =
           outcome.reachedHome && !celebratedFinishTokensRef.current.has(tokenId);
@@ -278,7 +312,24 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
           }, 380);
         }
 
-        playOutcomeFeedback(outcome, isFreshFinish);
+        const hcEvent = outcome.humanPlayerJustFinished;
+        const isFreshHumanComplete = Boolean(
+          hcEvent && !celebratedHumanFinishColorsRef.current.has(hcEvent.color)
+        );
+        if (isFreshHumanComplete && hcEvent) {
+          celebratedHumanFinishColorsRef.current.add(hcEvent.color);
+          const bannerDelay = isFreshFinish && animOn ? 320 : 0;
+          registerTimeout(() => {
+            setHumanCompletionBanner(hcEvent);
+          }, bannerDelay);
+          registerTimeout(() => {
+            setHumanCompletionBanner((cur) =>
+              cur?.color === hcEvent.color ? null : cur
+            );
+          }, bannerDelay + (animOn ? 2350 : 1500));
+        }
+
+        playOutcomeFeedback(outcome, isFreshFinish, isFreshHumanComplete);
 
         if (animOn && !isFreshFinish) {
           setLandingTokenId(tokenId);
@@ -287,9 +338,16 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
 
         onStateChange(outcome.nextState);
         if (outcome.matchFinished) {
+          const endDelay = animOn
+            ? isFreshHumanComplete
+              ? 1950
+              : isFreshFinish
+                ? 1350
+                : 850
+            : 220;
           registerTimeout(() => {
             onMatchFinished(outcome.nextState);
-          }, animOn ? (isFreshFinish ? 1350 : 850) : 180);
+          }, endDelay);
         }
       };
 
@@ -310,6 +368,7 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
       };
 
       // Immediately clear highlights & apply selection scale-up
+      moveInFlightRef.current = tokenId;
       setSelectedTokenId(tokenId);
       setAnimatingTokenId(tokenId);
 
@@ -335,10 +394,6 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
       const runHop = () => {
         setHopProgressOverride({ [tokenId]: step });
         soundFx.tokenMove();
-        if (step === stationEntryStep && !stationSoundPlayed) {
-          stationSoundPlayed = true;
-          soundFx.stationEntry();
-        }
 
         if (step < targetProgress) {
           step += 1;
@@ -472,6 +527,12 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
     const isTurn = player.color === activeColor && gameState.turnPhase !== 'GAME_OVER';
     const meta = COLOR_META[player.color];
     const pStats = gameState.stats[player.color];
+    const humanFinishRank = !player.isComputer
+      ? getHumanFinishRank(gameState, player.color)
+      : null;
+    const ownTokensDone = hasFinishedAllOwnTokens(gameState, player.color);
+    const isPartnerUnlocked =
+      gameState.mode === 'TEAM_2V2' && ownTokensDone;
     const playerCanRoll =
       isTurn &&
       !player.isComputer &&
@@ -568,13 +629,25 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
                 ? 'ROLLING'
                 : player.isComputer
                   ? 'THINKING'
-                  : gameState.turnPhase === 'WAITING_MOVE'
-                    ? 'PICK PAWN'
-                    : 'YOUR ROLL'}
+                  : isPartnerUnlocked
+                    ? gameState.turnPhase === 'WAITING_MOVE'
+                      ? 'PICK PARTNER'
+                      : 'PARTNER ROLL'
+                    : gameState.turnPhase === 'WAITING_MOVE'
+                      ? 'PICK PAWN'
+                      : 'YOUR ROLL'}
             </span>
-          ) : gameState.mode === 'TEAM_2V2' &&
-            (gameState.teamControlMode ?? 'UNLOCK_PARTNER') === 'UNLOCK_PARTNER' &&
-            hasFinishedAllOwnTokens(gameState, player.color) ? (
+          ) : humanFinishRank !== null && isPartnerUnlocked ? (
+            <span className="text-[10px] font-extrabold text-[#F4C45E] whitespace-nowrap inline-flex items-center gap-0.5">
+              <span>{formatOrdinal(humanFinishRank).toUpperCase()}</span>
+              <span className="text-[#7CE0B8]">· Partner</span>
+            </span>
+          ) : humanFinishRank !== null ? (
+            <span className="text-[10px] font-extrabold tracking-wide text-[#F4C45E] whitespace-nowrap inline-flex items-center gap-0.5">
+              <Award className="w-3 h-3 shrink-0" />
+              <span>{formatOrdinal(humanFinishRank).toUpperCase()} DONE</span>
+            </span>
+          ) : isPartnerUnlocked ? (
             <span className="text-[10px] font-bold text-[#7CE0B8] whitespace-nowrap">
               Partner
             </span>
@@ -780,6 +853,63 @@ export const GameBoardScreen: React.FC<GameBoardScreenProps> = ({
                               : ''
                           }`
                         : `${finishCelebration.ownerName} · ${finishCelebration.ownerHomeCount}/4 Tokens Home`}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Non-blocking Floating Human Player Completion Rank Celebration Banner */}
+          {humanCompletionBanner && (() => {
+            const hcMeta = COLOR_META[humanCompletionBanner.color];
+            const ordinal = formatOrdinal(humanCompletionBanner.rank).toUpperCase();
+            return (
+              <div
+                key={`hc-${humanCompletionBanner.color}`}
+                role="status"
+                aria-live="assertive"
+                className={`pointer-events-none absolute inset-x-3 ${
+                  finishCelebration ? 'top-[76px]' : 'top-3'
+                } z-30 flex justify-center ${
+                  settings.animationsEnabled ? 'animate-finish-banner' : ''
+                }`}
+              >
+                <div
+                  className="px-4 py-2.5 rounded-2xl border-2 border-[#FEF08A] shadow-[0_16px_36px_rgba(4,9,22,0.82)] flex items-center gap-3 max-w-full"
+                  style={{
+                    background:
+                      'linear-gradient(150deg, rgba(244, 196, 94, 0.28) 0%, rgba(28, 52, 98, 0.97) 48%, rgba(12, 23, 46, 0.98) 100%)',
+                  }}
+                >
+                  <div className="relative shrink-0">
+                    <PlayerAvatar
+                      avatarId={humanCompletionBanner.avatarId}
+                      customAvatarUrl={humanCompletionBanner.customAvatarPath}
+                      size="sm"
+                      className="!w-10 !h-10"
+                    />
+                    <span
+                      className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full border border-[#FEF08A] flex items-center justify-center shadow"
+                      style={{ backgroundColor: hcMeta.primary }}
+                    >
+                      <Award className="w-3 h-3 text-white" />
+                    </span>
+                  </div>
+                  <div className="min-w-0 text-left">
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#FEF08A] shrink-0" />
+                      <span className="font-display font-extrabold text-xs sm:text-sm tracking-wide text-[#FEF08A] uppercase whitespace-nowrap">
+                        {ordinal} PLACE!
+                      </span>
+                    </div>
+                    <p className="text-[11px] sm:text-xs font-semibold text-white truncate">
+                      {humanCompletionBanner.name} finished all 4 tokens
+                      {gameState.mode === 'TEAM_2V2' && gameState.turnPhase !== 'GAME_OVER'
+                        ? gameState.teamControlMode === 'FULL_CONTROL'
+                          ? ' · Partner tokens active'
+                          : ' · Partner unlocked'
+                        : ''}
                     </p>
                   </div>
                 </div>
